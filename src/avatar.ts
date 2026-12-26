@@ -236,7 +236,7 @@ export function createAvatar(canvas: HTMLCanvasElement) {
       next.humanoid.getNormalizedBoneNode(name)?.getWorldPosition(new THREE.Vector3()).y;
     const top = height("head");
     if (top === undefined) return;
-    standing = view(top, 1.3, top - 0.12);
+    standing = view(top, 1.3, top - 0.09);
     hipsY = height("hips") ?? top - 0.55;
     const shin = (height("leftLowerLeg") ?? hipsY - 0.4) - (height("leftFoot") ?? 0);
     // Sitting needs head to dangling feet in view.

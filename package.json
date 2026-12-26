@@ -9,9 +9,9 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource/be-vietnam-pro": "^6.0.0",
     "@pixiv/three-vrm": "^3.7.0",
     "@tauri-apps/api": "^2.13.0",
-    "beercss": "^5.0.4",
     "three": "^0.188.0"
   },
   "devDependencies": {

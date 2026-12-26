@@ -24,4 +24,7 @@ if (-not (Test-Path $python)) {
 
 $env:PYTHONUTF8 = '1'
 $env:CIEL_TTS_HOME = $home_
+# The server logs to stderr, which Windows PowerShell treats as fatal under
+# 'Stop' when the output is redirected.
+$ErrorActionPreference = 'Continue'
 & $python (Join-Path $PSScriptRoot 'serve.py')

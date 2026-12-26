@@ -54,6 +54,7 @@ async function showChapter(n: number, paragraph = 0) {
   chapter = n;
   chapters.value = String(n);
   choose(null);
+  $("place").textContent = `Chapter ${n + 1} of ${chapters.options.length}`;
   $("chapter-title").textContent = chapters.options[n].text;
   textBox.replaceChildren(
     ...text.split("\n").map((line) => {
@@ -68,6 +69,7 @@ async function showChapter(n: number, paragraph = 0) {
   $<HTMLButtonElement>("next").disabled = n === chapters.options.length - 1;
   location.hash = `book=${book}&chapter=${n + 1}`;
   savePosition();
+  showProgress();
   if (prepare.checked) summarize();
 }
 
@@ -88,7 +90,18 @@ function savePosition() {
     if (book) void invoke("book_position", { book, chapter, paragraph: onScreen().from }).catch(report);
   }, 400);
 }
-page.addEventListener("scroll", savePosition);
+/** The line under the toolbar: how far down this chapter the reader is. */
+function showProgress() {
+  const room = page.scrollHeight - page.clientHeight;
+  const done = !book ? 0 : room > 0 ? Math.min(1, page.scrollTop / room) : 1;
+  $("progress").style.transform = `scaleX(${done})`;
+}
+page.addEventListener("scroll", () => {
+  savePosition();
+  showProgress();
+});
+// Window width and text size both change the chapter's height.
+new ResizeObserver(showProgress).observe(textBox);
 
 $<HTMLInputElement>("file").addEventListener("change", async (event) => {
   const picker = event.target as HTMLInputElement;

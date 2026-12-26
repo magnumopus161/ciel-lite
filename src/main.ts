@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createAvatar } from "./avatar";
+import { shortError } from "./errors";
 import { createReactor, readTags } from "./emotion";
 import { initMemory } from "./memory";
 import { startCompanion } from "./companion";
@@ -49,7 +50,7 @@ const camera = initCamera((message) => addLine("error", message));
 function addLine(kind: "user" | "assistant" | "error", text: string) {
   const item = document.createElement("li");
   item.className = kind;
-  item.textContent = text;
+  item.textContent = kind === "error" ? shortError(text) : text;
   log.append(item);
   log.scrollTop = log.scrollHeight;
   return item;

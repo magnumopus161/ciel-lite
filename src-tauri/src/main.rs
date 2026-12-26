@@ -43,6 +43,7 @@ async fn chat(
     app: AppHandle,
     window: WebviewWindow,
     mut messages: Vec<Message>,
+    chat_id: i64,
     see_screen: bool,
     use_tools: bool,
     // Sent by screen observation, not typed: keep it out of memory and give it no tools.
@@ -66,7 +67,7 @@ async fn chat(
     } else {
         Vec::new()
     };
-    let turn = (!automatic).then(|| memory::recall(&app, &mut messages));
+    let turn = (!automatic).then(|| memory::recall(&app, chat_id, &mut messages));
     let reply = tools::converse(
         &config,
         &messages,
@@ -111,6 +112,8 @@ fn main() {
             voice::speak,
             voice::transcribe,
             memory::memory_history,
+            memory::memory_chats,
+            memory::memory_delete_chat,
             memory::memory_list,
             memory::memory_delete,
             memory::memory_delete_summary,

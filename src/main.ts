@@ -10,6 +10,7 @@ import { createTools } from "./tools";
 import { initTabs } from "./tabs";
 import { initPersona } from "./persona";
 import "./features.css";
+import { currentChat, initChats } from "./chats";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Config = { base_url: string; model: string; api_key: string };
@@ -63,6 +64,7 @@ $("chat").addEventListener("submit", async (event) => {
     // The command returns the full text, so late channel messages cannot truncate history.
     const full = await invoke<string>("chat", {
       messages: history.slice(-HISTORY_LIMIT),
+      chatId: currentChat(),
       seeScreen: seeScreen.checked,
       onToken,
       useTools: tools.enabled(),
@@ -96,7 +98,7 @@ async function restoreHistory() {
   if (historyStale) return;
   send.disabled = true;
   try {
-    const saved = await invoke<Message[]>("memory_history");
+    const saved = await invoke<Message[]>("memory_history", { chat: currentChat() });
     history.length = 0;
     history.push(...saved);
     log.replaceChildren();
@@ -113,6 +115,7 @@ initPersona(
 );
 void listen<string>("memory-error", (event) => addLine("error", event.payload));
 initMemory(() => void restoreHistory());
+initChats({ busy: () => send.disabled, reload: () => void restoreHistory() });
 void restoreHistory();
 
 $("settings-open").addEventListener("click", async () => {

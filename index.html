@@ -10,6 +10,7 @@
   <header data-tauri-drag-region class="bar">
     <span id="status" role="status" data-tauri-drag-region>Sẵn sàng</span>
     <button id="persona-open" type="button" class="circle transparent small" title="Nhân vật" aria-label="Nhân vật"><i aria-hidden="true">face</i></button>
+    <button id="chats-open" type="button" class="circle transparent small" title="Cuộc trò chuyện" aria-label="Cuộc trò chuyện"><i aria-hidden="true">forum</i></button>
     <button id="memory-open" type="button" class="circle transparent small" title="Trí nhớ" aria-label="Trí nhớ"><i aria-hidden="true">psychology</i></button>
     <button id="settings-open" type="button" class="circle transparent small" title="Cài đặt" aria-label="Cài đặt"><i aria-hidden="true">settings</i></button>
     <button id="quit" type="button" class="circle transparent small" title="Thoát" aria-label="Thoát"><i aria-hidden="true">close</i></button>
@@ -113,6 +114,16 @@
         <button type="submit">Lưu và dùng</button>
       </nav>
     </form>
+  </dialog>
+
+  <dialog id="chats" aria-labelledby="chats-title">
+    <h1 id="chats-title">Cuộc trò chuyện</h1>
+    <button type="button" id="chats-new" class="small">Cuộc mới</button>
+    <p id="chats-note" role="status"></p>
+    <ul id="chats-list" aria-label="Các cuộc trò chuyện đã lưu"></ul>
+    <nav class="right-align">
+      <button type="button" id="chats-close">Đóng</button>
+    </nav>
   </dialog>
 
   <script type="module" src="/src/main.ts"></script>

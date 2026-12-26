@@ -1,6 +1,7 @@
 // Click-through regions, window perching and proactive observation.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { currentChat } from "./chats";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Rect = { x: number; y: number; width: number; height: number };
@@ -86,6 +87,7 @@ function setUpObserve({ avatar, history, historyLimit, send, addLine, idle }: Ho
     try {
       const reply = await invoke<string>("chat", {
         messages: [...history.slice(-historyLimit), { role: "user", content: PROMPT }],
+        chatId: currentChat(),
         seeScreen: true,
         onToken: new Channel<string>(),
         useTools: false,

@@ -5,6 +5,7 @@ import { createAvatar } from "./avatar";
 import { shortError } from "./errors";
 import { createReactor, readTags } from "./emotion";
 import { initMemory } from "./memory";
+import { initRecall } from "./recall";
 import { startCompanion } from "./companion";
 import { startSenses } from "./senses";
 import { isSilent } from "./senses-core";
@@ -207,6 +208,7 @@ initPersona(
 );
 void listen<string>("memory-error", (event) => addLine("error", event.payload));
 initMemory(() => void restoreHistory());
+initRecall();
 initMcp((message) => addLine("error", message));
 initChats({ busy: () => send.disabled, reload: () => void restoreHistory() });
 void restoreHistory();

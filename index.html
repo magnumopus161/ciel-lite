@@ -125,6 +125,7 @@
 
   <dialog id="memory" aria-labelledby="memory-title">
     <h1 id="memory-title">Memory</h1>
+    <button type="button" class="border" id="recall-open">Screen Recall · Off</button>
     <label>Search <input id="memory-search" type="search" autocomplete="off" /></label>
     <p id="memory-note" role="status"></p>
     <ul id="memory-list" aria-label="What is remembered"></ul>
@@ -132,6 +133,25 @@
     <div class="actions">
       <button type="button" id="memory-clear" class="border">Delete all</button>
       <button type="button" id="memory-close">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="recall" aria-labelledby="recall-title">
+    <h1 id="recall-title">Screen Recall</h1>
+    <p>After you close this panel, Windows OCR reads all screens every 30 seconds, including private text. Recall keeps text in memory until you quit. No images saved or uploads.</p>
+    <div class="actions">
+      <button type="button" id="recall-toggle">Enable Recall</button>
+      <button type="button" id="recall-off" class="border" hidden>Turn off</button>
+    </div>
+    <label>Keep latest entries
+      <select id="recall-limit"><option>10</option><option selected>50</option><option>100</option></select>
+    </label>
+    <label>Find screen text <input type="search" id="recall-query" autocomplete="off" spellcheck="false" /></label>
+    <p role="status" id="recall-status"></p>
+    <ul id="recall-list" aria-label="Screen text"></ul>
+    <div class="actions">
+      <button type="button" class="border" id="recall-clear">Delete all</button>
+      <button type="button" id="recall-close">Close</button>
     </div>
   </dialog>
 

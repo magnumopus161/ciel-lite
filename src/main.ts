@@ -7,6 +7,7 @@ import { startCompanion } from "./companion";
 import { loadAvatar, saveAvatar } from "./store";
 import { initVoice } from "./voice";
 import { createTools } from "./tools";
+import { initTabs } from "./tabs";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Config = { base_url: string; model: string; api_key: string };
@@ -21,6 +22,7 @@ const send = $<HTMLButtonElement>("send");
 const seeScreen = $<HTMLInputElement>("see-screen");
 const dialog = $<HTMLDialogElement>("settings");
 const settings = $<HTMLFormElement>("settings-form");
+const tabs = initTabs(settings);
 const avatar = createAvatar($<HTMLCanvasElement>("stage"));
 const history: Message[] = [];
 const voice = initVoice(avatar, (message) => addLine("error", message));
@@ -112,6 +114,7 @@ $("settings-open").addEventListener("click", async () => {
   for (const [name, value] of Object.entries(config)) {
     (settings.elements.namedItem(name) as HTMLInputElement).value = value;
   }
+  tabs.first();
   dialog.showModal();
 });
 $("settings-cancel").addEventListener("click", () => dialog.close());

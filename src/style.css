@@ -38,7 +38,11 @@ dialog h1 { font-size: 1.25rem; margin: 0 0 .75rem; }
 dialog label { display: flex; flex-direction: column; gap: .125rem; margin-bottom: .625rem; }
 dialog label.check { flex-direction: row; align-items: center; gap: .5rem; }
 dialog input[type=checkbox] { inline-size: 1.125rem; block-size: 1.125rem; accent-color: var(--primary); }
-summary { cursor: pointer; margin-bottom: .625rem; }
+.tabbar { display: flex; margin-bottom: .875rem; border-bottom: 1px solid var(--outline-variant); }
+.tabbar [role=tab] { flex: 1; min-inline-size: 0; margin: 0; padding: 0 .25rem; border-radius: 0; background: transparent; color: var(--on-surface-variant); border-bottom: 3px solid transparent; }
+.tabbar [role=tab][aria-selected=true] { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+/* One height for every tab, so the dialog does not jump. */
+#settings [role=tabpanel] { block-size: 22rem; overflow-y: auto; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 #tool-card { border: 1px solid var(--tertiary); padding: .625rem; margin: 0; }
@@ -52,5 +56,7 @@ summary { cursor: pointer; margin-bottom: .625rem; }
 [hidden] { display: none !important; }
 /* Beer CSS hides file inputs; the avatar picker is a plain native one. */
 dialog input[type=file] { position: static; opacity: 1; inline-size: 100%; block-size: auto; font: inherit; }
-dialog summary { display: list-item; list-style: disclosure-closed inside; }
-dialog details[open] > summary { list-style-type: disclosure-open; }
+#settings [role=tabpanel] > button { margin: 0 0 .625rem; }
+/* Beer CSS draws a bare checkbox as a turned shape; keep the native box. */
+dialog input[type=checkbox] { all: revert; inline-size: 1.125rem; block-size: 1.125rem; margin: 0; accent-color: var(--primary); }
+dialog .tabbar { border-radius: 0; }

@@ -230,6 +230,18 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
   const report = (error: unknown) => onError(String(error));
   const load = () => invoke<VoiceConfig>("get_voice_config").then(apply);
 
+  // One press fills a working cloud setup; nothing is saved until "Lưu".
+  const gemini = "https://generativelanguage.googleapis.com/v1beta";
+  function preset(button: string, values: Record<string, string>) {
+    $(button).addEventListener("click", () => {
+      for (const [name, value] of Object.entries(values)) field(name).value = value;
+    });
+  }
+  preset("tts-gemini", { tts_url: gemini, tts_model: "gemini-3.8-flash-lite-tts", tts_voice: "Kore", tts_key: "" });
+  preset("stt-gemini", { stt_url: gemini, stt_model: "gemini-3.1-flash-lite", stt_key: "" });
+  $("tts-gemini").addEventListener("click", () => (field("tts_enabled").checked = true));
+  $("stt-gemini").addEventListener("click", () => (field("stt_enabled").checked = true));
+
   $("settings-open").addEventListener("click", () => {
     load().then(() => {
       for (const [name, value] of Object.entries(config!)) {
@@ -238,8 +250,6 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
       }
     }, report);
   });
-  // A bad address inside the collapsed section would otherwise block saving without a word.
-  form.addEventListener("invalid", (event) => (event.target as HTMLElement).closest("details")?.setAttribute("open", ""), true);
   form.addEventListener("submit", () => {
     if (!config) return; // never loaded: do not overwrite the file with blank fields
     const next = Object.fromEntries(

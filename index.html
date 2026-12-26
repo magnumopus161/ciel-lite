@@ -47,23 +47,36 @@
   <dialog id="settings" aria-labelledby="settings-title">
     <form id="settings-form">
       <h1 id="settings-title">Cài đặt</h1>
-      <label>Địa chỉ API <input name="base_url" type="url" required /></label>
-      <label>Model <input name="model" /></label>
-      <label>API key <input name="api_key" type="password" autocomplete="off" /></label>
-      <label>Avatar (.vrm) <input id="vrm-file" type="file" accept=".vrm" /></label>
-      <details>
-        <summary>Giọng nói</summary>
+      <div class="tabbar" role="tablist" aria-label="Nhóm cài đặt">
+        <button type="button" role="tab" id="tab-chat" aria-controls="panel-chat">Model</button>
+        <button type="button" role="tab" id="tab-tts" aria-controls="panel-tts">Đọc</button>
+        <button type="button" role="tab" id="tab-stt" aria-controls="panel-stt">Nghe</button>
+        <button type="button" role="tab" id="tab-avatar" aria-controls="panel-avatar">Nhân vật</button>
+      </div>
+      <div role="tabpanel" id="panel-chat" aria-labelledby="tab-chat">
+        <label>Địa chỉ API <input name="base_url" type="url" required /></label>
+        <label>Model <input name="model" /></label>
+        <label>API key <input name="api_key" type="password" autocomplete="off" /></label>
+      </div>
+      <div role="tabpanel" id="panel-tts" aria-labelledby="tab-tts">
         <label class="check"><input name="tts_enabled" type="checkbox" /> Đọc câu trả lời</label>
+        <button type="button" id="tts-gemini" class="border small">Điền sẵn Gemini (cloud)</button>
         <label>Địa chỉ API đọc (trống: giọng có sẵn của máy) <input name="tts_url" type="url" /></label>
         <label>Model đọc <input name="tts_model" placeholder="tts-1" /></label>
         <label>Giọng <input name="tts_voice" placeholder="alloy" /></label>
-        <label>API key đọc <input name="tts_key" type="password" autocomplete="off" /></label>
+        <label>API key đọc (Gemini: trống thì dùng key ở tab Model) <input name="tts_key" type="password" autocomplete="off" /></label>
+      </div>
+      <div role="tabpanel" id="panel-stt" aria-labelledby="tab-stt">
         <label class="check"><input name="stt_enabled" type="checkbox" /> Nhấn giữ để nói</label>
+        <button type="button" id="stt-gemini" class="border small">Điền sẵn Gemini (cloud)</button>
         <label>Địa chỉ API nhận giọng <input name="stt_url" type="url" placeholder="http://127.0.0.1:8081/v1" /></label>
         <label>Model nhận giọng <input name="stt_model" placeholder="whisper-1" /></label>
         <label>Ngôn ngữ nói <input name="stt_language" placeholder="vi" /></label>
-        <label>API key nhận giọng <input name="stt_key" type="password" autocomplete="off" /></label>
-      </details>
+        <label>API key nhận giọng (Gemini: trống thì dùng key ở tab Model) <input name="stt_key" type="password" autocomplete="off" /></label>
+      </div>
+      <div role="tabpanel" id="panel-avatar" aria-labelledby="tab-avatar">
+        <label>Avatar (.vrm) <input id="vrm-file" type="file" accept=".vrm" /></label>
+      </div>
       <nav class="right-align">
         <button type="button" id="settings-cancel" class="border">Hủy</button>
         <button type="submit">Lưu</button>

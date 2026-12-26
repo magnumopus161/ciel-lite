@@ -41,7 +41,7 @@ $("chat").addEventListener("submit", async (event) => {
   if (!text || send.disabled) return;
   input.value = "";
   send.disabled = true;
-  voice.stop();
+  const speech = voice.reply();
   addLine("user", text);
   history.push({ role: "user", content: text });
   const reply = addLine("assistant", "…");
@@ -51,6 +51,7 @@ $("chat").addEventListener("submit", async (event) => {
   onToken.onmessage = (token) => {
     answer += token;
     reply.textContent = answer;
+    speech.update(answer);
     log.scrollTop = log.scrollHeight;
     avatar.setTalking(true);
   };
@@ -66,11 +67,12 @@ $("chat").addEventListener("submit", async (event) => {
     });
     reply.textContent = full || "(không có nội dung)";
     history.push({ role: "assistant", content: full });
-    void voice.speak(full);
+    speech.end(full);
     status.textContent = "Sẵn sàng";
   } catch (error) {
     reply.remove();
     history.pop();
+    voice.stop();
     addLine("error", String(error));
     status.textContent = "Lỗi";
   } finally {

@@ -1,6 +1,6 @@
 // Text-to-speech with lip-sync, and push-to-talk speech-to-text.
 import { invoke } from "@tauri-apps/api/core";
-import { encodeWav, mouthLevel, speakableText } from "./audio";
+import { encodeWav, mouthLevel, speakableText, takeSentences } from "./audio";
 
 type VoiceConfig = {
   tts_enabled: boolean;
@@ -42,46 +42,83 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
     avatar.setMouth(null);
   }
 
-  async function speak(reply: string) {
-    stop();
-    const text = speakableText(reply);
-    if (!config?.tts_enabled || !text) return;
-    const mine = turn;
-    const done = () => {
-      if (mine === turn) avatar.setMouth(null);
-    };
-    try {
-      if (!config.tts_url.trim()) {
-        // speechSynthesis gives no samples, so the mouth just flaps while it talks.
-        utterance = new SpeechSynthesisUtterance(text);
-        const vietnamese = speechSynthesis.getVoices().find((v) => v.lang.startsWith("vi"));
-        if (vietnamese) utterance.voice = vietnamese;
-        utterance.onstart = () => {
-          if (mine === turn) avatar.setMouth(() => Math.abs(Math.sin(performance.now() * 0.012)));
-        };
-        utterance.onend = utterance.onerror = done;
-        speechSynthesis.speak(utterance);
-        return;
-      }
-      const data = await invoke<ArrayBuffer>("speak", { text });
-      await context.resume();
-      const buffer = await context.decodeAudioData(data);
-      if (mine !== turn) return;
-      const analyser = context.createAnalyser();
-      analyser.fftSize = 1024;
-      const samples = new Float32Array(analyser.fftSize);
-      source = context.createBufferSource();
-      source.buffer = buffer;
-      source.connect(analyser).connect(context.destination);
-      source.onended = done;
-      source.start();
+  // speechSynthesis gives no samples, so the mouth just flaps while it talks.
+  function sayLocally(text: string, mine: number) {
+    return new Promise<void>((resolve) => {
+      utterance = new SpeechSynthesisUtterance(text);
+      const vietnamese = speechSynthesis.getVoices().find((v) => v.lang.startsWith("vi"));
+      if (vietnamese) utterance.voice = vietnamese;
+      utterance.onstart = () => {
+        if (mine === turn) avatar.setMouth(() => Math.abs(Math.sin(performance.now() * 0.012)));
+      };
+      utterance.onend = utterance.onerror = () => resolve();
+      speechSynthesis.speak(utterance);
+    });
+  }
+
+  async function play(data: ArrayBuffer, mine: number) {
+    await context.resume();
+    const buffer = await context.decodeAudioData(data);
+    if (mine !== turn) return;
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    const samples = new Float32Array(analyser.fftSize);
+    const node = context.createBufferSource();
+    node.buffer = buffer;
+    node.connect(analyser).connect(context.destination);
+    await new Promise<void>((resolve) => {
+      node.onended = () => resolve();
+      source = node;
+      node.start();
       avatar.setMouth(() => {
         analyser.getFloatTimeDomainData(samples);
         return mouthLevel(samples);
       });
-    } catch (error) {
-      if (mine === turn) onError(`Không đọc được: ${error}`);
+    });
+  }
+
+  /** Reads a reply aloud sentence by sentence while it is still being written. */
+  function reply() {
+    stop();
+    const mine = turn;
+    let queue = Promise.resolve();
+    let from = 0;
+    let ended = false;
+    let failed = false;
+
+    function say(sentence: string) {
+      const text = speakableText(sentence);
+      if (!text) return;
+      // Ask for the audio now, so it is ready when the sentence before it ends.
+      const audio = config!.tts_url.trim() ? invoke<ArrayBuffer>("speak", { text }) : null;
+      audio?.catch(() => {}); // reported when its turn to play comes
+      queue = queue.then(async () => {
+        if (mine !== turn || failed) return;
+        try {
+          if (audio) await play(await audio, mine);
+          else await sayLocally(text, mine);
+          if (mine === turn) avatar.setMouth(null);
+        } catch (error) {
+          failed = true;
+          if (mine !== turn) return;
+          avatar.setMouth(null);
+          onError(`Không đọc được: ${error}`);
+        }
+      });
     }
+
+    function feed(textSoFar: string, final: boolean) {
+      if (ended || mine !== turn || !config?.tts_enabled) return;
+      ended = final;
+      const step = takeSentences(textSoFar, from, final);
+      from = step.next;
+      step.sentences.forEach(say);
+    }
+
+    return {
+      update: (textSoFar: string) => feed(textSoFar, false),
+      end: (full: string) => feed(full, true),
+    };
   }
 
   // ---- push-to-talk ----
@@ -216,5 +253,5 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
 
   idle();
   load().catch(report);
-  return { speak, stop };
+  return { reply, stop };
 }

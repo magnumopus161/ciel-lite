@@ -42,3 +42,27 @@ export function speakableText(text: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/**
+ * Cuts the finished sentences off a reply that is still arriving, starting at
+ * `from`. A full stop counts only once something follows it, so "3.14" stays
+ * whole, and nothing inside a code fence ends a sentence.
+ */
+export function takeSentences(text: string, from: number, final: boolean): { sentences: string[]; next: number } {
+  const sentences: string[] = [];
+  const marks = /```|[.!?…]+["'”’)\]]*(?=\s)|[。！？]+|\n/g;
+  marks.lastIndex = from;
+  let next = from;
+  let fenced = false;
+  const cut = (end: number) => {
+    const sentence = text.slice(next, end).trim();
+    if (sentence) sentences.push(sentence);
+    next = end;
+  };
+  for (let mark = marks.exec(text); mark; mark = marks.exec(text)) {
+    if (mark[0] === "```") fenced = !fenced;
+    else if (!fenced) cut(marks.lastIndex);
+  }
+  if (final) cut(text.length);
+  return { sentences, next };
+}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { encodeWav, mouthLevel, speakableText, takeSentences } from "../src/audio.ts";
+import { encodeWav, mouthLevel, speakableText, takeSentences, voiceName, wavStream } from "../src/audio.ts";
 
 test("mouth stays closed on silence and opens fully on loud audio", () => {
   assert.equal(mouthLevel(new Float32Array(256)), 0);
@@ -51,4 +51,28 @@ test("decimals and code blocks are not cut apart", () => {
   assert.deepEqual(stream("Pi là 3.14 nhé. Hết").spoken, ["Pi là 3.14 nhé.", "Hết"]);
   const code = stream("Xem này.\n```\na. b\nc? d\n```\nXong. ");
   assert.deepEqual(code.spoken.map(speakableText).filter(Boolean), ["Xem này.", "Xong."]);
+});
+
+test("a WAV arriving in pieces yields every sample once", () => {
+  const source = encodeWav(new Float32Array([0, 0.5, -0.5, 0.25]), 48000);
+  source.fill(0xff, 40, 44); // streaming servers do not know the data size
+  const wav = wavStream();
+  const got: number[] = [];
+  for (let at = 0; at < source.length; at += 3) {
+    const pcm = wav.push(source.subarray(at, at + 3));
+    if (pcm) got.push(...pcm.channels[0].map((s) => Math.round(s * 4) / 4));
+  }
+  assert.deepEqual(got, [0, 0.5, -0.5, 0.25]);
+  assert.equal(wav.whole, false);
+});
+
+test("anything but PCM WAV is left to be decoded whole", () => {
+  const wav = wavStream();
+  assert.equal(wav.push(new TextEncoder().encode("ID3 not a wave file")), null);
+  assert.equal(wav.whole, true);
+});
+
+test("a clip's file name becomes an accepted voice name", () => {
+  assert.equal(voiceName("Giọng của tôi (1).wav"), "Giọng của tôi 1");
+  assert.equal(voiceName("__.wav"), "giong mau");
 });

@@ -1,5 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod book_ask;
+mod book_parse;
+mod books;
 mod llm;
 mod memory;
 mod observe;
@@ -87,7 +90,14 @@ async fn chat(
 }
 
 fn main() {
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some(book_parse::PDF_ARG) {
+        std::process::exit(book_parse::extract_pdf(&args.next().unwrap_or_default()));
+    }
     tauri::Builder::default()
+        .manage(books::Library::default())
+        .manage(book_ask::Asking::default())
+        .on_window_event(books::window_event)
         .manage(tools::Gate::default())
         .manage(memory::State::default())
         .setup(|app| {
@@ -111,7 +121,19 @@ fn main() {
             memory::memory_clear,
             window::set_layout,
             window::set_perch,
-            observe::set_observe
+            observe::set_observe,
+            books::open_reader,
+            books::book_import,
+            books::book_list,
+            books::book_open,
+            books::book_chapter,
+            books::book_position,
+            books::book_delete,
+            book_ask::book_ask,
+            book_ask::book_warm,
+            book_ask::book_model,
+            book_ask::book_prepare,
+            book_ask::book_remember
         ])
         .run(tauri::generate_context!())
         .expect("không khởi động được ứng dụng");

@@ -155,6 +155,7 @@ startCompanion({
   idle: () => void (historyStale && restoreHistory()),
 });
 
+$("reader-open").addEventListener("click", () => void invoke("open_reader").catch((error) => addLine("error", String(error))));
 $("quit").addEventListener("click", () => getCurrentWindow().close());
 
 loadAvatar()

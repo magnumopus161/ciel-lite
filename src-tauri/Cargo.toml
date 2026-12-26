@@ -20,6 +20,9 @@ jpeg-encoder = { version = "0.6", features = ["simd"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 open = { version = "5", features = ["shellexecute-on-windows"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+pdf-extract = "0.10"
+tokio = { version = "1", features = ["time"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }

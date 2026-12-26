@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Đọc sách</title>
+  <link rel="stylesheet" href="/src/reader.css" />
+</head>
+<body>
+  <header>
+    <label class="file">Mở sách… <input id="file" type="file" accept=".txt,.md,.epub,.pdf" /></label>
+    <label>Sách <select id="books"></select></label>
+    <label>Chương <select id="chapters"></select></label>
+    <span class="group">
+      <button id="smaller" type="button" aria-label="Chữ nhỏ hơn" title="Chữ nhỏ hơn">A−</button>
+      <button id="bigger" type="button" aria-label="Chữ to hơn" title="Chữ to hơn">A+</button>
+      <button id="remove" type="button">Xóa sách</button>
+    </span>
+  </header>
+
+  <main>
+    <article id="page" tabindex="0" aria-label="Trang sách">
+      <h1 id="chapter-title"></h1>
+      <div id="text"></div>
+      <nav aria-label="Chuyển chương">
+        <button id="previous" type="button">← Chương trước</button>
+        <button id="next" type="button">Chương sau →</button>
+      </nav>
+    </article>
+
+    <aside aria-label="Hỏi về sách">
+      <ol id="answers" aria-live="polite" aria-label="Trả lời"></ol>
+      <p id="status" role="status"></p>
+      <p id="chosen" hidden><span id="chosen-text"></span> <button id="unchoose" type="button" aria-label="Bỏ chọn">✕</button></p>
+      <form id="ask">
+        <label class="sr-only" for="question">Câu hỏi</label>
+        <input id="question" autocomplete="off" placeholder="Hỏi gì đó, hoặc để trống để giải thích" />
+        <button id="hold" type="button" hidden>Giữ để hỏi</button>
+        <button type="submit">Giải thích</button>
+      </form>
+      <label class="check"><input id="aloud" type="checkbox" /> Đọc to câu trả lời (Esc để dừng)</label>
+      <label class="check"><input id="prepare" type="checkbox" /> Tóm tắt trước chương đang đọc và chương sau (gửi cả chương tới model)</label>
+      <p id="privacy"></p>
+    </aside>
+  </main>
+
+  <script type="module" src="/src/reader.ts"></script>
+</body>
+</html>

@@ -43,12 +43,12 @@ struct Db {
 }
 
 /// Words too common to say anything about what a message is about.
-const STOPWORDS: &str = "à ạ ấy bạn bị các cái cần cho chỉ chưa chứ có của cũng đã đang đâu đây để đến đi được \
+pub(crate) const STOPWORDS: &str = "à ạ ấy bạn bị các cái cần cho chỉ chưa chứ có của cũng đã đang đâu đây để đến đi được \
 gì hả hay không là lại làm lên mà mình một muốn này nào nên nha nhé nhỉ như những nó ở quá ra rất rồi sao sẽ \
 tôi thế thì trong và vào vậy về với vẫn";
 
 /// Lowercased words; combining marks stay inside their word so decomposed Vietnamese is not split.
-fn words(text: &str) -> Vec<String> {
+pub(crate) fn words(text: &str) -> Vec<String> {
     let mut words: Vec<String> = text
         .to_lowercase()
         .split(|c: char| !c.is_alphanumeric() && !('\u{300}'..='\u{36f}').contains(&c))
@@ -327,6 +327,12 @@ pub fn remember(app: &AppHandle, turn: Turn, reply: &str, config: &Config) {
     }
     // Retries a summary that failed at start-up, e.g. because the LLM server was not running yet.
     summarize_later(app.clone(), config.clone());
+}
+
+/// Stores an exchange from outside the chat that the user chose to keep.
+pub fn keep(app: &AppHandle, user: &str, reply: &str) -> Result<(), String> {
+    let session = app.state::<State>().session;
+    with_store(app, |store| store.db.add(session, user, reply))
 }
 
 fn summarize_later(app: AppHandle, config: Config) {

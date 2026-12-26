@@ -36,8 +36,11 @@
         <label class="toggle" title="Tự quan sát màn hình"><input id="observe" type="checkbox" /><i aria-hidden="true">radar</i><span>Quan sát</span></label>
         <label class="toggle" title="Kéo thanh trên cùng rồi thả gần mép trên một cửa sổ"><input id="perch" type="checkbox" /><i aria-hidden="true">picture_in_picture</i><span>Bám</span></label>
         <label class="toggle" title="Nói chuyện không cần bấm nút"><input id="handsfree" type="checkbox" /><i aria-hidden="true">mic</i><span>Rảnh tay</span></label>
+        <label class="toggle" title="Trợ lý tự mở lời khi bạn im lặng lâu"><input id="proactive" type="checkbox" /><i aria-hidden="true">record_voice_over</i><span>Mở lời</span></label>
       </div>
       <p class="states">Quan sát: <span id="observe-state" role="status">Đang tắt</span> · Bám: <span id="perch-state" role="status"></span></p>
+      <p class="states">Tự mở lời: <span id="proactive-state" role="status">Đang tắt</span></p>
+      <p class="states" id="proactive-options" hidden><label>Sau khi im lặng <select id="proactive-minutes"><option value="1">1 phút</option><option value="5">5 phút</option><option value="15">15 phút</option><option value="30">30 phút</option></select></label></p>
       <p class="states">Rảnh tay: <span id="handsfree-state" role="status">Đang tắt</span></p>
       <p class="states" id="handsfree-options" hidden><label><input id="barge-in" type="checkbox" /> Nói chen để ngắt lời (nên đeo tai nghe)</label></p>
       <div class="row">

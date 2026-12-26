@@ -12,6 +12,7 @@ import { initPersona } from "./persona";
 import "./features.css";
 import { currentChat, initChats } from "./chats";
 import { initHandsFree } from "./handsfree";
+import { initProactive } from "./proactive";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Config = { base_url: string; model: string; api_key: string };
@@ -69,7 +70,46 @@ initHandsFree({
   onError: (message) => addLine("error", message),
 });
 
+const SILENT = "[im lặng]";
+
+/** A turn nobody typed: no tools, nothing stored, and the assistant may stay quiet. */
+async function nudge(prompt: string, label: string, seeScreen: boolean, keep: () => boolean = () => true) {
+  send.disabled = true;
+  stopButton.hidden = false;
+  try {
+    const reply = await invoke<string>("chat", {
+      messages: [...history.slice(-HISTORY_LIMIT), { role: "user", content: prompt }],
+      chatId: currentChat(),
+      seeScreen,
+      onToken: new Channel<string>(),
+      useTools: false,
+      automatic: true,
+      onTool: new Channel(),
+    });
+    if (!keep() || !reply.trim() || reply.toLowerCase().includes(SILENT)) return;
+    history.push({ role: "user", content: label }, { role: "assistant", content: reply });
+    addLine("assistant", reply);
+    avatar.setTalking(true);
+    setTimeout(() => avatar.setTalking(false), 2000);
+    voice.reply().end(reply);
+  } finally {
+    send.disabled = false;
+    stopButton.hidden = true;
+    if (historyStale) void restoreHistory();
+  }
+}
+
+const free = () => !send.disabled && !input.value && !voice.speaking() && !document.querySelector("dialog[open]");
+
+const proactive = initProactive({
+  free,
+  nudge: () =>
+    nudge(proactive.prompt, "(bạn mở lời)", false).catch((error) => addLine("error", String(error))),
+});
+for (const event of ["keydown", "pointerdown"]) document.addEventListener(event, () => proactive.active());
+
 async function sendMessage(text: string) {
+  proactive.active();
   send.disabled = true;
   stopButton.hidden = false;
   const speech = voice.reply();
@@ -184,14 +224,7 @@ $<HTMLInputElement>("vrm-file").addEventListener("change", async (event) => {
   }
 });
 
-startCompanion({
-  avatar,
-  history,
-  historyLimit: HISTORY_LIMIT,
-  send,
-  addLine,
-  idle: () => void (historyStale && restoreHistory()),
-});
+startCompanion({ avatar, free, nudge });
 
 $("quit").addEventListener("click", () => getCurrentWindow().close());
 

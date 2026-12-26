@@ -19,6 +19,9 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 open = { version = "5", features = ["shellexecute-on-windows"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
 [profile.release]
 lto = true
 codegen-units = 1

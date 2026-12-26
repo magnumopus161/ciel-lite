@@ -30,6 +30,12 @@
     <form id="chat">
       <label class="check"><input id="see-screen" type="checkbox" /> Cho xem màn hình</label>
       <label class="check"><input id="use-tools" type="checkbox" /> Cho dùng công cụ</label>
+      <div class="companion">
+        <label><input id="observe" type="checkbox" /> Tự quan sát màn hình</label>
+        <span id="observe-state" role="status">Đang tắt</span>
+        <label title="Kéo thanh trên cùng rồi thả gần mép trên một cửa sổ"><input id="perch" type="checkbox" /> Bám cửa sổ</label>
+        <span id="perch-state" role="status"></span>
+      </div>
       <div class="row">
         <label class="sr-only" for="message">Tin nhắn</label>
         <input id="message" autocomplete="off" placeholder="Nói gì đó…" />

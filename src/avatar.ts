@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import { VRM, VRMHumanBoneName, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 
 const FRAME_MS = 1000 / 30;
 
@@ -95,8 +95,39 @@ export function createAvatar(canvas: HTMLCanvasElement) {
     }
   }
 
+  /** Screen area the character covers, in viewport CSS pixels. */
+  function bounds() {
+    const box = new THREE.Box3();
+    if (vrm) {
+      for (const name of Object.values(VRMHumanBoneName)) {
+        const bone = vrm.humanoid.getRawBoneNode(name);
+        if (bone) box.expandByPoint(bone.getWorldPosition(new THREE.Vector3()));
+      }
+      box.expandByScalar(0.12);
+      box.max.y += 0.15; // hair above the head bone
+    } else {
+      box.setFromObject(blob);
+    }
+    const view = canvas.getBoundingClientRect();
+    const screen = new THREE.Box2();
+    for (let i = 0; i < 8; i++) {
+      const corner = new THREE.Vector3(
+        i & 1 ? box.max.x : box.min.x,
+        i & 2 ? box.max.y : box.min.y,
+        i & 4 ? box.max.z : box.min.z,
+      ).project(camera);
+      screen.expandByPoint(
+        new THREE.Vector2(view.x + ((corner.x + 1) / 2) * view.width, view.y + ((1 - corner.y) / 2) * view.height),
+      );
+    }
+    screen.intersect(new THREE.Box2(new THREE.Vector2(view.left, view.top), new THREE.Vector2(view.right, view.bottom)));
+    const { x: width, y: height } = screen.getSize(new THREE.Vector2());
+    return { x: screen.min.x, y: screen.min.y, width, height };
+  }
+
   return {
     load,
+    bounds,
     setTalking(value: boolean) {
       talking = value;
     },

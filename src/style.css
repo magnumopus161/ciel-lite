@@ -11,6 +11,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; 
 #log li.error { background: #7a2630e6; }
 #chat { background: #1e1e28e6; border-radius: 10px; padding: 8px; }
 .row { display: flex; gap: 6px; margin-top: 4px; }
+.companion { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; }
+.companion span { font-size: 12px; opacity: .75; }
 #message { flex: 1; min-width: 0; }
 input, button { font: inherit; color: inherit; background: #33333f; border: 1px solid #55556a; border-radius: 6px; padding: 4px 8px; }
 button { cursor: pointer; }

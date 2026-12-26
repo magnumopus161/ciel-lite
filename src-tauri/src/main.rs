@@ -2,9 +2,11 @@
 
 mod llm;
 mod memory;
+mod observe;
 mod screen;
-mod voice;
 mod tools;
+mod voice;
+mod window;
 
 use std::{fs, path::PathBuf};
 
@@ -42,6 +44,8 @@ async fn chat(
     mut messages: Vec<Message>,
     see_screen: bool,
     use_tools: bool,
+    // Sent by screen observation, not typed: keep it out of memory and give it no tools.
+    automatic: bool,
     gate: State<'_, tools::Gate>,
     on_tool: Channel<tools::Request>,
     on_token: Channel<String>,
@@ -60,12 +64,12 @@ async fn chat(
     } else {
         Vec::new()
     };
-    let turn = memory::recall(&app, &mut messages);
+    let turn = (!automatic).then(|| memory::recall(&app, &mut messages));
     let reply = tools::converse(
         &config,
         &messages,
         &images,
-        use_tools,
+        use_tools && !automatic,
         &gate,
         |request| {
             let _ = on_tool.send(request);
@@ -76,7 +80,9 @@ async fn chat(
         },
     )
     .await?;
-    memory::remember(&app, turn, &reply, &config);
+    if let Some(turn) = turn {
+        memory::remember(&app, turn, &reply, &config);
+    }
     Ok(reply)
 }
 
@@ -84,6 +90,11 @@ fn main() {
     tauri::Builder::default()
         .manage(tools::Gate::default())
         .manage(memory::State::default())
+        .setup(|app| {
+            window::start(app);
+            observe::start(app);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_config,
             set_config,
@@ -97,7 +108,10 @@ fn main() {
             memory::memory_list,
             memory::memory_delete,
             memory::memory_delete_summary,
-            memory::memory_clear
+            memory::memory_clear,
+            window::set_layout,
+            window::set_perch,
+            observe::set_observe
         ])
         .run(tauri::generate_context!())
         .expect("không khởi động được ứng dụng");

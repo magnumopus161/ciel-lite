@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createAvatar } from "./avatar";
 import { initMemory } from "./memory";
+import { startCompanion } from "./companion";
 import { loadAvatar, saveAvatar } from "./store";
 import { initVoice } from "./voice";
 import { createTools } from "./tools";
@@ -60,6 +61,7 @@ $("chat").addEventListener("submit", async (event) => {
       seeScreen: seeScreen.checked,
       onToken,
       useTools: tools.enabled(),
+      automatic: false,
       onTool: tools.channel(),
     });
     reply.textContent = full || "(không có nội dung)";
@@ -137,6 +139,15 @@ $<HTMLInputElement>("vrm-file").addEventListener("change", async (event) => {
   } catch (error) {
     addLine("error", String(error));
   }
+});
+
+startCompanion({
+  avatar,
+  history,
+  historyLimit: HISTORY_LIMIT,
+  send,
+  addLine,
+  idle: () => void (historyStale && restoreHistory()),
 });
 
 $("quit").addEventListener("click", () => getCurrentWindow().close());

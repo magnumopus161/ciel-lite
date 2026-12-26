@@ -32,9 +32,12 @@ pub fn computer_windows() -> Vec<Target> {
     native::windows()
 }
 
-#[tauri::command]
-pub fn computer_select(target: Option<Target>) -> Result<(), String> {
-    let mut active = ACTIVE.lock().unwrap();
+pub(super) fn clear_active() {
+    *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+pub(crate) fn select(target: Option<Target>) -> Result<(), String> {
+    let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
     *active = None;
     if let Some(target) = target {
         if !native::valid(&target) {
@@ -48,8 +51,20 @@ pub fn computer_select(target: Option<Target>) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+pub fn computer_select(app: tauri::AppHandle, target: Option<Target>) -> Result<bool, String> {
+    native::disarm_stop_hotkey();
+    let arm = target.is_some();
+    select(target)?;
+    if arm {
+        Ok(native::arm_stop_hotkey(app))
+    } else {
+        Ok(false)
+    }
+}
+
 pub fn definition() -> Option<Value> {
-    ACTIVE.lock().unwrap().as_ref()?;
+    ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?;
     Some(json!({"type":"function","function":{
         "name":"windows_ui",
         "description":"Inspect the user-selected window first. Use the returned control id for one approved action. Click invokes a control, type replaces an edit value, scroll moves one step, key targets a native edit. Inspect again after changes.",
@@ -102,7 +117,7 @@ impl Request {
         self.running.strong_count() > 0
             && ACTIVE
                 .lock()
-                .unwrap()
+                .unwrap_or_else(|e| e.into_inner())
                 .as_ref()
                 .is_some_and(|s| Arc::ptr_eq(s, &self.session))
     }
@@ -110,9 +125,12 @@ impl Request {
 pub fn prepare(args: &str, endpoint: &str) -> Result<(Request, String), String> {
     let session = ACTIVE
         .lock()
-        .unwrap()
+        .unwrap_or_else(|e| e.into_inner())
         .clone()
         .ok_or("Window control is off")?;
+    if !native::valid(&session.target) {
+        return Err("Target window changed or closed. Select it again.".into());
+    }
     preview(session, args, endpoint)
 }
 fn preview(session: Arc<Session>, args: &str, endpoint: &str) -> Result<(Request, String), String> {
@@ -140,7 +158,7 @@ fn preview(session: Arc<Session>, args: &str, endpoint: &str) -> Result<(Request
         let item = session
             .controls
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .iter()
             .find(|c| c.id == id)
             .cloned()
@@ -175,9 +193,9 @@ pub async fn execute(mut request: Request) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn mock_preview_is_bound_to_inspected_controls() {
-        let session = Arc::new(Session {
+
+    fn mock_session() -> Arc<Session> {
+        Arc::new(Session {
             target: Target {
                 hwnd: 1,
                 pid: 2,
@@ -191,22 +209,109 @@ mod tests {
                 automation: String::new(),
                 handle: 3,
             }]),
-        });
+        })
+    }
+
+    #[test]
+    fn mock_preview_is_bound_to_inspected_controls() {
+        let session = mock_session();
+        let too_long = format!(r#"{{"action":"type","id":1,"text":"{}"}}"#, "a".repeat(501));
         for args in [
             r#"{"action":"click","id":2}"#,
             r#"{"action":"inspect","approved":true}"#,
             r#"{"action":"key","id":1,"key":"Alt+F4"}"#,
             r#"{"action":"type","id":1,"text":"a\nb"}"#,
+            too_long.as_str(),
+            r#"{}"#,
         ] {
-            assert!(preview(session.clone(), args, "mock").is_err());
+            assert!(preview(session.clone(), args, "mock").is_err(), "{args}");
         }
-        let (req, detail) = preview(
-            session,
+
+        let (_, inspect) =
+            preview(session.clone(), r#"{"action":"inspect"}"#, "http://llm").unwrap();
+        assert!(
+            inspect.contains("demo.exe")
+                && inspect.contains("PID 2")
+                && inspect.contains("Sample")
+                && inspect.contains("http://llm"),
+            "{inspect}"
+        );
+
+        let (_, click) = preview(session.clone(), r#"{"action":"click","id":1}"#, "mock").unwrap();
+        assert!(
+            click.contains("Click") && click.contains("#1") && click.contains("Note"),
+            "{click}"
+        );
+
+        let (req, typed) = preview(
+            session.clone(),
             r#"{"action":"type","id":1,"text":"sample"}"#,
             "mock",
         )
         .unwrap();
-        assert!(detail.contains("Note") && detail.contains("sample") && detail.contains("Sample"));
+        assert!(
+            typed.contains("demo.exe")
+                && typed.contains("PID 2")
+                && typed.contains("Sample")
+                && typed.contains("Note")
+                && typed.contains("sample"),
+            "{typed}"
+        );
         assert!(!req.live());
+
+        let (_, scroll) = preview(
+            session.clone(),
+            r#"{"action":"scroll","id":1,"direction":"down"}"#,
+            "mock",
+        )
+        .unwrap();
+        assert!(
+            scroll.contains("Scroll Down") && scroll.contains("Note"),
+            "{scroll}"
+        );
+
+        let (_, key) =
+            preview(session, r#"{"action":"key","id":1,"key":"Enter"}"#, "mock").unwrap();
+        assert!(key.contains("Press Enter") && key.contains("Note"), "{key}");
+    }
+
+    #[test]
+    fn select_none_clears_active_and_hides_definition() {
+        select(None).unwrap();
+        assert!(definition().is_none());
+    }
+
+    #[test]
+    fn policy_helpers_filter_blocked_exes_and_edit_classes() {
+        for exe in [
+            "consent.exe",
+            "CONSENT.EXE",
+            "CredentialUIBroker.exe",
+            "LogonUI.exe",
+            "winlogon.exe",
+            "LockApp.exe",
+        ] {
+            assert!(native::is_blocked_exe(exe), "expected blocked: {exe}");
+        }
+        assert!(!native::is_blocked_exe("notepad.exe"));
+
+        for class in [
+            "Edit",
+            "edit",
+            "WindowsForms10.EDIT.app.0.1234",
+            "RichEditD2DPT",
+            "RICHEDIT50W",
+        ] {
+            assert!(
+                native::is_native_edit_class(class),
+                "expected edit: {class}"
+            );
+        }
+        for class in ["Button", "Static", ""] {
+            assert!(
+                !native::is_native_edit_class(class),
+                "expected rejected: {class}"
+            );
+        }
     }
 }

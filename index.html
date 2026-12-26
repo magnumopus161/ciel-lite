@@ -9,6 +9,7 @@
 <body class="dark">
   <header data-tauri-drag-region class="bar">
     <span id="status" role="status" data-tauri-drag-region>Sẵn sàng</span>
+    <button id="persona-open" type="button" class="circle transparent small" title="Nhân vật" aria-label="Nhân vật"><i aria-hidden="true">face</i></button>
     <button id="memory-open" type="button" class="circle transparent small" title="Trí nhớ" aria-label="Trí nhớ"><i aria-hidden="true">psychology</i></button>
     <button id="settings-open" type="button" class="circle transparent small" title="Cài đặt" aria-label="Cài đặt"><i aria-hidden="true">settings</i></button>
     <button id="quit" type="button" class="circle transparent small" title="Thoát" aria-label="Thoát"><i aria-hidden="true">close</i></button>
@@ -94,6 +95,24 @@
       <button type="button" id="memory-clear" class="border">Xóa tất cả</button>
       <button type="button" id="memory-close">Đóng</button>
     </nav>
+  </dialog>
+
+  <dialog id="persona" aria-labelledby="persona-title">
+    <form id="persona-form">
+      <h1 id="persona-title">Nhân vật</h1>
+      <label>Đang dùng <select id="persona-select"></select></label>
+      <label>Tên <input id="persona-name" autocomplete="off" required /></label>
+      <label>Tính cách, cách nói chuyện <textarea id="persona-prompt" rows="7" maxlength="4000"></textarea></label>
+      <p id="persona-note" role="alert"></p>
+      <nav>
+        <button type="button" id="persona-add" class="border small">Thêm</button>
+        <button type="button" id="persona-delete" class="border small">Xóa</button>
+      </nav>
+      <nav class="right-align">
+        <button type="button" id="persona-cancel" class="border">Hủy</button>
+        <button type="submit">Lưu và dùng</button>
+      </nav>
+    </form>
   </dialog>
 
   <script type="module" src="/src/main.ts"></script>

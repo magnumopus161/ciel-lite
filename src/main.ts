@@ -8,6 +8,8 @@ import { loadAvatar, saveAvatar } from "./store";
 import { initVoice } from "./voice";
 import { createTools } from "./tools";
 import { initTabs } from "./tabs";
+import { initPersona } from "./persona";
+import "./features.css";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Config = { base_url: string; model: string; api_key: string };
@@ -105,6 +107,10 @@ async function restoreHistory() {
     send.disabled = false;
   }
 }
+initPersona(
+  (message) => addLine("error", message),
+  () => {},
+);
 void listen<string>("memory-error", (event) => addLine("error", event.payload));
 initMemory(() => void restoreHistory());
 void restoreHistory();

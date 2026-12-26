@@ -3,6 +3,7 @@
 mod llm;
 mod memory;
 mod observe;
+mod persona;
 mod screen;
 mod tools;
 mod voice;
@@ -50,7 +51,8 @@ async fn chat(
     on_tool: Channel<tools::Request>,
     on_token: Channel<String>,
 ) -> Result<String, String> {
-    let config = get_config(app.clone())?;
+    let mut config = get_config(app.clone())?;
+    config.persona = persona::active(&app).prompt;
     let images = if see_screen {
         // Keep our own window out of the capture.
         window.set_content_protected(true).map_err(|e| e.to_string())?;
@@ -81,6 +83,8 @@ async fn chat(
     )
     .await?;
     if let Some(turn) = turn {
+        // Summaries are written in a neutral voice.
+        config.persona.clear();
         memory::remember(&app, turn, &reply, &config);
     }
     Ok(reply)
@@ -100,6 +104,8 @@ fn main() {
             set_config,
             chat,
             tools::resolve_tool,
+            persona::get_personas,
+            persona::set_personas,
             voice::get_voice_config,
             voice::set_voice_config,
             voice::speak,

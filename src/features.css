@@ -1,0 +1,3 @@
+/* Layout only, for the dialogs and controls added on top of the base UI. */
+dialog textarea { font: inherit; color: var(--on-surface); background: transparent; border: 1px solid var(--outline); border-radius: .5rem; padding: .5rem .75rem; width: 100%; resize: vertical; }
+dialog select { font: inherit; color: var(--on-surface); background: var(--surface-container-high); border: 1px solid var(--outline); border-radius: .5rem; padding: .375rem .5rem; width: 100%; }

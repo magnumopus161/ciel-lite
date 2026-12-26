@@ -495,7 +495,7 @@ mod tests {
                 })
                 .collect()
         });
-        (Config { base_url, model: "m".into(), api_key: String::new() }, server)
+        (Config { base_url, model: "m".into(), ..Default::default() }, server)
     }
 
     fn sse(delta: Value) -> String {

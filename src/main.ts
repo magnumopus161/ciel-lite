@@ -16,6 +16,7 @@ import { clearedKeys, showKey } from "./keys";
 import { initPersona } from "./persona";
 import { initMcp } from "./mcp";
 import "./features.css";
+import "./focus";
 import { currentChat, initChats } from "./chats";
 import { initHandsFree } from "./handsfree";
 import { initProactive } from "./proactive";

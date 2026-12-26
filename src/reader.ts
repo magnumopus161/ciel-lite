@@ -1,3 +1,4 @@
+import { pdfView, storePdf, removePdf } from "./pdf-view";
 import { Narration } from "./narration";
 // The reader window: one chapter at a time, ask about what is selected or on screen.
 import { Channel, invoke } from "@tauri-apps/api/core";
@@ -107,6 +108,7 @@ async function listBooks() {
 
 async function openBook(id: string) {
   const opened = await invoke<Opened>("book_open", { book: id });
+  pdfView.close();
   asked++;
   book = id;
   history.length = 0;
@@ -115,6 +117,7 @@ async function openBook(id: string) {
   chapters.replaceChildren(...opened.chapters.map((title, i) => new Option(title, String(i))));
   await showChapter(opened.chapter, opened.paragraph);
   await listBooks();
+  if (book === id) await pdfView.open(id, () => { narration.stop(); choose(null); clearTimeout(saving); });
 }
 
 async function showChapter(n: number, paragraph = 0) {
@@ -158,6 +161,7 @@ function onScreen(): { from: number; to: number } {
 
 let saving = 0;
 function savePosition() {
+  if (!$("pdf-view").hidden) return;
   clearTimeout(saving);
   saving = window.setTimeout(() => {
     if (book) void invoke("book_position", { book, chapter, paragraph: onScreen().from }).catch(report);
@@ -165,6 +169,7 @@ function savePosition() {
 }
 /** The line under the toolbar: how far down this chapter the reader is. */
 function showProgress() {
+  if (!$("pdf-view").hidden) return;
   const room = page.scrollHeight - page.clientHeight;
   const done = !book ? 0 : room > 0 ? Math.min(1, page.scrollTop / room) : 1;
   $("progress").style.transform = `scaleX(${done})`;
@@ -194,8 +199,13 @@ $<HTMLInputElement>("file").addEventListener("change", async (event) => {
       status.textContent = "Indexing the book…";
     }
     const info = await invoke<BookInfo>("book_import", data, { headers: { name: encodeURIComponent(name) } });
+    let warning = "";
+    if (/\.pdf$/i.test(file.name)) {
+      try { await storePdf(info.id, file); }
+      catch { warning = "Only text was saved. Check free disk space and reopen the PDF."; }
+    }
     await openBook(info.id);
-    status.textContent = "";
+    status.textContent = warning;
   } catch (error) {
     report(error);
   }
@@ -207,7 +217,10 @@ $("previous").addEventListener("click", () => showChapter(chapter - 1).catch(rep
 $("next").addEventListener("click", () => showChapter(chapter + 1).catch(report));
 $("remove").addEventListener("click", async () => {
   if (!book || !confirm(`Remove "${books.selectedOptions[0]?.text}" from the shelf? The original file stays.`)) return;
-  await invoke("book_delete", { book }).catch(report);
+  try {
+    await invoke("book_delete", { book });
+    await removePdf(book);
+  } catch (error) { report(error); return; }
   location.hash = "";
   location.reload();
 });

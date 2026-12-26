@@ -3,7 +3,26 @@
 .focus-scroll h2 { font-size: 14px; margin: 20px 0 12px; }
 .focus-scroll section h2 { margin: 0; }
 #focus-time { font-size: 42px; font-variant-numeric: tabular-nums; margin: 6px 0 12px; }
-#focus-list { padding: 0; }
+#focus-list { padding: 0; margin: 16px 0 4px; }
+#focus-form { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+#focus-form label { margin: 0; }
+#focus-form > button { min-height: 38px; }
+#focus-calendar { background: var(--sunken); border-radius: 14px; padding: 0 12px; }
+#focus-calendar summary { display: flex; align-items: center; gap: 10px; min-height: 42px; cursor: pointer; font-size: 13px; }
+#focus-calendar summary svg { color: var(--sky); }
+#focus-calendar summary::after { content: ""; margin-left: auto; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+#focus-calendar[open] summary::after { transform: rotate(225deg); }
+.month-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
+.month-row button { padding: 0 8px; min-width: 34px; }
+.month-row:first-of-type button { font-size: 22px; }
+#focus-calendar #focus-clock { width: 122px; background: var(--surface); font-variant-numeric: tabular-nums; }
+#focus-calendar .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; color: var(--muted); font-size: 11px; }
+#focus-days { margin: 6px 0 12px; }
+#focus-days button { padding: 0; border-radius: 10px; background: transparent; color: var(--ink); font-size: 13px; }
+#focus-days button:hover { background: var(--surface); }
+#focus-days [aria-current] { box-shadow: inset 0 0 0 1px var(--sky); }
+#focus-days [aria-pressed=true] { background: var(--sky); color: var(--on-sky); font-weight: 700; }
+.focus-scroll section button { margin: 3px; padding-inline: 12px; }
 #focus-list li { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
 #focus-list label { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; flex: 1; margin: 0; overflow-wrap: anywhere; color: var(--ink); cursor: pointer; }
 #focus-list label:has(:checked) { text-decoration: line-through; color: var(--muted); }

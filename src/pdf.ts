@@ -6,6 +6,8 @@ import { pageText, type Fragment } from "./pdftext";
 
 GlobalWorkerOptions.workerSrc = worker;
 
+export const loadPdf = (data: Uint8Array) => getDocument({ data });
+
 export async function pdfText(data: Uint8Array, progress: (page: number, pages: number) => void) {
   const loading = getDocument({ data });
   try {

@@ -35,7 +35,7 @@ function reportLayout(avatar: Host["avatar"]) {
     const regions: Rect[] = document.querySelector("dialog[open]")
       ? [{ x: 0, y: 0, width: innerWidth, height: innerHeight }]
       : [
-          ...[document.querySelector("header")!, $("log"), $("tool-card"), $("chat")].map((element) => {
+          ...[document.querySelector("header")!, $("display-controls"), $("log"), $("tool-card"), $("chat")].map((element) => {
             const { x, y, width, height } = element.getBoundingClientRect();
             return { x, y, width, height };
           }),

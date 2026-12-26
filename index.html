@@ -22,6 +22,12 @@
 
   <script type="module" src="/src/live-chat.ts"></script>
   <main>
+    <div id="display-controls" role="group" aria-label="Character and chat">
+      <button type="button" class="icon quiet" id="model-minus" aria-label="Shrink character">−</button>
+      <button type="button" class="quiet" id="model-reset" title="Reset character size">100%</button>
+      <button type="button" class="icon quiet" id="model-plus" aria-label="Enlarge character">+</button>
+      <button type="button" class="border" id="toggle-chat" aria-controls="log" aria-expanded="true">Hide chat</button>
+    </div>
     <div class="character"><canvas id="stage" aria-label="Character"></canvas></div>
     <ol id="log" aria-live="polite" aria-label="Conversation"></ol>
     <section id="tool-card" aria-labelledby="tool-title" hidden>
@@ -61,7 +67,21 @@
       <h2 id="focus-count">Tasks</h2>
       <form id="focus-form">
         <label>Task<input id="focus-task" required maxlength="180" pattern=".*\S.*" placeholder="What needs doing?" /></label>
-        <label>Reminder (optional)<input id="focus-due" type="datetime-local" /></label>
+        <details id="focus-calendar">
+          <summary><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg><span id="focus-date">Reminder (optional)</span></summary>
+          <div class="month-row">
+            <button type="button" class="quiet" id="focus-prev" aria-label="Previous month">‹</button>
+            <strong id="focus-month" aria-live="polite"></strong>
+            <button type="button" class="quiet" id="focus-next" aria-label="Next month">›</button>
+          </div>
+          <div class="days" aria-hidden="true"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+          <div class="days" id="focus-days" role="group" aria-labelledby="focus-month"></div>
+          <div class="month-row">
+            <button type="button" class="quiet" id="focus-today">Today</button>
+            <input type="time" id="focus-clock" aria-label="Reminder time" />
+            <button type="button" class="quiet" id="focus-clear">Clear</button>
+          </div>
+        </details>
         <button>Add task</button>
       </form>
       <ul id="focus-list" aria-labelledby="focus-count"></ul>

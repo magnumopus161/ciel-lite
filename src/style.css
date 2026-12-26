@@ -76,8 +76,18 @@ body:has(#talk[aria-pressed="true"]) #status::before { border-color: var(--dawn)
 
 /* ---- character and conversation ---- */
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
-.character { position: relative; flex: 1; min-height: 0; width: 100%; }
-.character canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.character { position: relative; flex: 1; min-height: 0; width: 100%; overflow: hidden; }
+.character canvas { position: absolute; inset: 0; width: 100%; height: 100%;
+  transform: scale(var(--model-scale, 1)); transform-origin: center var(--model-origin, top); }
+#display-controls {
+  display: flex; flex: none; align-items: center; gap: 2px; align-self: center;
+  padding: 3px; border: 1px solid var(--line); border-radius: 24px;
+  background: var(--surface); box-shadow: var(--shadow);
+}
+#display-controls button { min-height: 30px; font-size: 12px; padding-inline: 10px; }
+#display-controls .icon { width: 30px; padding: 0; font-size: 18px; }
+#model-reset { min-width: 58px; font-variant-numeric: tabular-nums; }
+.chat-collapsed #log { display: none; }
 #stage { cursor: grab; touch-action: none; }
 .character .live2d { pointer-events: none; }
 
@@ -224,7 +234,13 @@ dialog .actions { gap: 10px; margin-top: 12px; padding-top: 14px; }
 #memory-list li { margin-bottom: 10px; padding: 12px 12px 14px 14px; }
 
 /* ---- the sheet of switches ---- */
-.features { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
+.features { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 7px 6px 4px; }
+.features > button, #recall-open { display: block; width: 100%; margin: 0 0 12px; padding-block: 9px; }
+.memory-heading h1 { margin-bottom: 0; }
+.memory-heading { padding-bottom: 6px; }
+[role=tabpanel] { padding: 4px 7px 6px 4px; }
+[role=tabpanel] > button { max-width: 100%; }
+dialog .actions, dialog .manage { flex-wrap: wrap; }
 .features h2 { margin: 20px 0 10px; font-size: 12px; color: var(--muted); }
 .features h2:first-child { margin-top: 0; }
 dialog label.feature { gap: 14px; margin-bottom: 10px; padding: 14px 16px; border-radius: 16px; background: var(--sunken); }

@@ -17,6 +17,7 @@
     <label class="pick"><span class="sr-only">Book</span><select id="books"></select></label>
     <label class="pick"><span class="sr-only">Chapter</span><select id="chapters"></select></label>
     <div class="tools">
+      <button id="pdf-toggle" type="button" hidden>Original PDF</button>
       <div class="sizes">
         <button id="smaller" type="button" aria-label="Smaller text" title="Smaller text">A−</button>
         <button id="bigger" type="button" aria-label="Larger text" title="Larger text">A+</button>
@@ -36,6 +37,17 @@
     <output id="reading">Local voice</output>
     <button id="summarize" type="button">Summarize chapter</button>
   </section>
+  <nav id="pdf-controls" aria-label="PDF navigation" hidden>
+    <button id="pdf-prev" aria-label="Previous page">?</button>
+    <label>Page <input id="pdf-number" type="number" min="1" step="1" /></label>
+    <span id="pdf-count"></span>
+    <button id="pdf-next" aria-label="Next page">?</button>
+    <button id="pdf-minus" aria-label="Zoom out">?</button>
+    <button id="pdf-fit" title="Reset to fit width">Fit width</button>
+    <button id="pdf-plus" aria-label="Zoom in">+</button>
+    <output id="pdf-status"></output>
+  </nav>
+  <section id="pdf-view" aria-label="Original PDF page" tabindex="0" hidden></section>
   <main>
     <article id="page" tabindex="0" aria-label="Book page">
       <div class="sheet">

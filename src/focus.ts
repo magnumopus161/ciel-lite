@@ -1,4 +1,4 @@
-﻿import { advance, initial, reset, restore, toggle } from "./focus-core";
+import { advance, initial, reset, restore, toggle } from "./focus-core";
 import "./focus.css";
 
 const key = "ciel.focus.v1";
@@ -7,7 +7,63 @@ const get = <T extends HTMLElement = HTMLElement>(name: string) =>
 const panel = get<HTMLDialogElement>("panel");
 const form = get<HTMLFormElement>("form");
 const title = get<HTMLInputElement>("task");
-const due = get<HTMLInputElement>("due");
+const calendar = get<HTMLDetailsElement>("calendar");
+const reminderTime = get<HTMLInputElement>("clock");
+let day: Date | null = null;
+let month = new Date();
+
+function reminder() {
+  if (!day || !reminderTime.value) return null;
+  const [h, m] = reminderTime.value.split(":").map(Number);
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m);
+}
+function renderCalendar() {
+  const y = month.getFullYear(), m = month.getMonth();
+  get("date").textContent = reminder()?.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) ?? "Reminder (optional)";
+  get("month").textContent = month.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const grid = get("days");
+  grid.replaceChildren();
+  const today = new Date().toDateString();
+  const count = new Date(y, m + 1, 0).getDate();
+  for (let n = 1; n <= count; n++) {
+    const date = new Date(y, m, n);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = String(n);
+    b.setAttribute("aria-label", date.toLocaleDateString("en-US", { dateStyle: "full" }));
+    b.setAttribute("aria-pressed", String(date.toDateString() === day?.toDateString()));
+    if (date.toDateString() === today) b.setAttribute("aria-current", "date");
+    if (n === 1) b.style.gridColumnStart = String((date.getDay() + 6) % 7 + 1);
+    b.onclick = () => { pick(date); reminderTime.focus(); };
+    grid.append(b);
+  }
+}
+function pick(date: Date | null) {
+  day = date;
+  month = date ?? new Date();
+  reminderTime.required = !!date;
+  if (!date) reminderTime.value = "";
+  else if (!reminderTime.value) {
+    const soon = new Date(Date.now() + 900000);
+    reminderTime.value = soon.toDateString() === new Date().toDateString() ? soon.toTimeString().slice(0, 5) : "23:59";
+  }
+  renderCalendar();
+}
+for (const [id, delta] of [["prev", -1], ["next", 1]] as const) {
+  get(id).onclick = () => {
+    month = new Date(month.getFullYear(), month.getMonth() + delta, 1);
+    renderCalendar();
+  };
+}
+reminderTime.oninput = () => reminderTime.value && !day ? pick(new Date()) : renderCalendar();
+reminderTime.oninvalid = () => { calendar.open = true; };
+get("today").onclick = () => pick(new Date());
+get("clear").onclick = () => { pick(null); calendar.open = false; };
+calendar.ontoggle = () => {
+  if (!calendar.open) return;
+  renderCalendar();
+  calendar.scrollIntoView({ block: "nearest" });
+};
 const banner = get("alert");
 const run = get("toggle");
 let state = initial();
@@ -109,10 +165,12 @@ get("reset").onclick = () => { reset(state); save(); };
 get("skip").onclick = () => { state.rest = !state.rest; reset(state); save(); };
 form.onsubmit = event => {
   event.preventDefault();
-  state.tasks.push({ title: title.value.trim(), done: false, due: due.value ? new Date(due.value).getTime() : null });
+  state.tasks.push({ title: title.value.trim(), done: false, due: reminder()?.getTime() ?? null });
   advance(state, Date.now());
   save();
   form.reset();
+  pick(null);
+  calendar.open = false;
   title.focus();
 };
 banner.querySelector("button")!.onclick = () => { state.notices.shift(); save(); };

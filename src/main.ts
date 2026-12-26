@@ -42,6 +42,30 @@ const settings = $<HTMLFormElement>("settings-form");
 const tabs = initTabs(settings);
 const avatar = createAvatar($<HTMLCanvasElement>("stage"));
 initDrag($("stage"), avatar);
+let scale = Number(localStorage.getItem("character-size")) || 100;
+function setScale(value: number) {
+  scale = Math.min(200, Math.max(50, value));
+  document.body.style.setProperty("--model-scale", String(scale / 100));
+  document.body.style.setProperty("--model-origin", scale < 100 ? "bottom" : "top");
+  $("model-reset").textContent = scale + "%";
+  $<HTMLButtonElement>("model-minus").disabled = scale <= 50;
+  $<HTMLButtonElement>("model-plus").disabled = scale >= 200;
+  localStorage.setItem("character-size", String(scale));
+}
+$("model-minus").onclick = () => setScale(scale - 10);
+$("model-plus").onclick = () => setScale(scale + 10);
+$("model-reset").onclick = () => setScale(100);
+setScale(scale);
+const chatToggle = $("toggle-chat");
+function showChat(visible: boolean) {
+  document.body.classList.toggle("chat-collapsed", !visible);
+  chatToggle.textContent = visible ? "Hide chat" : "Show chat";
+  chatToggle.setAttribute("aria-expanded", String(visible));
+  localStorage.setItem("chat-hidden", String(!visible));
+  if (visible) log.scrollTop = log.scrollHeight;
+}
+chatToggle.onclick = () => showChat(document.body.classList.contains("chat-collapsed"));
+showChat(localStorage.getItem("chat-hidden") !== "true");
 const history: Message[] = [];
 let speakLanguage = "";
 const voice = initVoice(

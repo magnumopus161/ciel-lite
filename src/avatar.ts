@@ -320,7 +320,7 @@ export function createAvatar(canvas: HTMLCanvasElement) {
     } else {
       box.setFromObject(picture ? picture.group : blob.group);
     }
-    const area = canvas.getBoundingClientRect();
+    const area = canvas.parentElement!.getBoundingClientRect();
     const screen = new THREE.Box2();
     for (let i = 0; i < 8; i++) {
       const corner = toScreen(
@@ -337,11 +337,12 @@ export function createAvatar(canvas: HTMLCanvasElement) {
   function anchor(): [number, number] {
     const area = canvas.getBoundingClientRect();
     const middle = area.x + area.width / 2;
-    if (live || !sitting) return [middle, area.bottom];
+    const bottom = Math.min(area.bottom, canvas.parentElement!.getBoundingClientRect().bottom);
+    if (live || !sitting) return [middle, bottom];
     // Just under the buttocks, or under the blob.
     // A picture cannot fold its legs, so it rests on its bottom edge.
     scratch.set(0, vrm ? hipsY - 0.08 : picture ? picture.group.position.y : blob.group.position.y - 0.2, 0);
-    return [middle, Math.min(area.bottom, Math.round(toScreen(scratch).y))];
+    return [middle, Math.min(bottom, Math.round(toScreen(scratch).y))];
   }
 
   return {

@@ -2,11 +2,12 @@
 
 mod llm;
 mod screen;
+mod tools;
 
 use std::{fs, path::PathBuf};
 
 use llm::{Config, Message};
-use tauri::{ipc::Channel, AppHandle, Manager, WebviewWindow};
+use tauri::{ipc::Channel, AppHandle, Manager, State, WebviewWindow};
 
 fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
@@ -38,6 +39,9 @@ async fn chat(
     window: WebviewWindow,
     messages: Vec<Message>,
     see_screen: bool,
+    use_tools: bool,
+    gate: State<'_, tools::Gate>,
+    on_tool: Channel<tools::Request>,
     on_token: Channel<String>,
 ) -> Result<String, String> {
     let config = get_config(app)?;
@@ -54,15 +58,27 @@ async fn chat(
     } else {
         Vec::new()
     };
-    llm::stream_chat(&config, &messages, &images, |token| {
-        let _ = on_token.send(token.to_string());
-    })
+    tools::converse(
+        &config,
+        &messages,
+        &images,
+        use_tools,
+        &gate,
+        |request| {
+            let _ = on_tool.send(request);
+        },
+        tools::open_in_browser,
+        |token| {
+            let _ = on_token.send(token.to_string());
+        },
+    )
     .await
 }
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_config, set_config, chat])
+        .manage(tools::Gate::default())
+        .invoke_handler(tauri::generate_handler![get_config, set_config, chat, tools::resolve_tool])
         .run(tauri::generate_context!())
         .expect("không khởi động được ứng dụng");
 }

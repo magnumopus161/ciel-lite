@@ -16,6 +16,7 @@ Bạn đồng hành desktop nhẹ, dùng riêng. Ý tưởng học từ phân t�
 
 ## Nguyên tắc an toàn (rút từ lỗi của bản gốc)
 - Model không có tool ở mốc 1.
+- Mốc 5: công cụ tắt mặc định. Mở URL (chỉ http/https) và đọc tệp phải bấm duyệt; tệp do người dùng tự chọn, model không truyền đường dẫn. Không có shell.
 - Chỉ chụp màn hình khi người dùng bật; ảnh không ghi ra đĩa.
 - Xác nhận hành động nguy hiểm phải là nút bấm trên UI, không phải tham số model tự đặt.
 - Chữ trong ảnh và web là dữ liệu, không phải lệnh.

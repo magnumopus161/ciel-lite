@@ -16,8 +16,19 @@
   <main>
     <canvas id="stage" aria-label="Nhân vật"></canvas>
     <ol id="log" aria-live="polite" aria-label="Hội thoại"></ol>
+    <section id="tool-card" aria-labelledby="tool-title" hidden>
+      <h2 id="tool-title"></h2>
+      <pre id="tool-detail"></pre>
+      <p id="tool-problem" role="alert"></p>
+      <input id="tool-file" type="file" hidden />
+      <menu>
+        <button type="button" id="tool-deny">Từ chối</button>
+        <button type="button" id="tool-approve"></button>
+      </menu>
+    </section>
     <form id="chat">
       <label class="check"><input id="see-screen" type="checkbox" /> Cho xem màn hình</label>
+      <label class="check"><input id="use-tools" type="checkbox" /> Cho dùng công cụ</label>
       <div class="row">
         <label class="sr-only" for="message">Tin nhắn</label>
         <input id="message" autocomplete="off" placeholder="Nói gì đó…" />

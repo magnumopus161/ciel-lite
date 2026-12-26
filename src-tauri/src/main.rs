@@ -192,6 +192,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_config,
+            list_models,
             set_config,
             chat,
             tools::resolve_tool,
@@ -246,4 +247,48 @@ mod tests {
         let huge = format!("data:image/jpeg;base64,{}", "A".repeat(2_000_000));
         assert!(super::camera_still(huge).is_err());
     }
+}
+
+/// Probe the draft settings without saving them or sending conversation content.
+#[tauri::command]
+async fn list_models(app: AppHandle, base_url: String, api_key: String, clear: bool) -> Result<Vec<String>, String> {
+    let mut url = reqwest::Url::parse(base_url.trim()).map_err(|_| "Enter a valid API address.")?;
+    if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty()
+        || url.password().is_some() || url.query().is_some() || url.fragment().is_some()
+    {
+        return Err("Use an HTTP or HTTPS base address without credentials, query or fragment.".into());
+    }
+    let old = stored_config(&app)?;
+    let key = if api_key.trim().is_empty() && !clear && old.base_url.trim_end_matches('/') == base_url.trim().trim_end_matches('/') {
+        secret::reveal(&old.api_key)?
+    } else {
+        api_key.trim().to_owned()
+    };
+    url.set_path(&format!("{}/models", url.path().trim_end_matches('/')));
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(8))
+        .build().map_err(|_| "Could not initialize the connection.")?;
+    let mut request = client.get(url);
+    if !key.is_empty() {
+        request = request.bearer_auth(key);
+    }
+    let response = request.send().await.map_err(|e| {
+        if e.is_timeout() { "Connection timed out. Check the server." }
+        else { "Could not connect. Check the address and start the API server." }
+    })?;
+    match response.status().as_u16() {
+        200..=299 => (),
+        401 | 403 => return Err("Access denied. Check the API key.".into()),
+        code => return Err(format!("HTTP {code} from /models. Check the API base address.")),
+    }
+    #[derive(serde::Deserialize)]
+    struct Model { id: String }
+    #[derive(serde::Deserialize)]
+    struct Catalog { data: Vec<Model> }
+    let catalog = response.json::<Catalog>().await.map_err(|_| "Invalid model list. Check the OpenAI-compatible address.")?;
+    let mut ids: Vec<_> = catalog.data.into_iter().map(|m| m.id).filter(|id| !id.trim().is_empty()).collect();
+    ids.sort();
+    ids.dedup();
+    Ok(ids)
 }

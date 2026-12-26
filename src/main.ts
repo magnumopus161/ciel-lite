@@ -211,12 +211,71 @@ initMcp((message) => addLine("error", message));
 initChats({ busy: () => send.disabled, reload: () => void restoreHistory() });
 void restoreHistory();
 
+const address = settings.elements.namedItem("base_url") as HTMLInputElement;
+const modelId = settings.elements.namedItem("model") as HTMLInputElement;
+const chatKey = settings.elements.namedItem("api_key") as HTMLInputElement;
+const clearKey = settings.elements.namedItem("api_key_clear") as HTMLInputElement;
+const modelList = $<HTMLSelectElement>("model-list");
+const testModels = $<HTMLButtonElement>("test-models");
+const modelStatus = $("model-status");
+let probe = 0;
+
+function resetProbe() {
+  probe++;
+  testModels.disabled = false;
+  $("model-options").hidden = true;
+  modelList.replaceChildren();
+  modelStatus.textContent = !clearKey.checked && !chatKey.value && !$("api_key_clear").hidden && address.value !== address.defaultValue
+    ? "Saved key excluded from this test. Enter a new key or delete the saved key before saving a different server."
+    : "Test to list models without sending a chat message.";
+}
+for (const input of [address, chatKey, clearKey]) input.addEventListener("input", resetProbe);
+function preset(url: string, model = "") {
+  address.value = url;
+  modelId.value = model;
+  chatKey.value = "";
+  clearKey.checked = false;
+  resetProbe();
+}
+$("use-ollama").onclick = () => preset("http://127.0.0.1:11434/v1");
+$("use-studio").onclick = () => preset("http://127.0.0.1:1234/v1");
+$("use-saved").onclick = () => preset(address.defaultValue, modelId.defaultValue);
+modelList.onchange = () => { if (modelList.value) modelId.value = modelList.value; };
+modelId.oninput = () => { modelList.value = modelId.value || ""; };
+testModels.onclick = async () => {
+  resetProbe();
+  if (!address.reportValidity()) return;
+  const current = probe;
+  testModels.disabled = true;
+  modelStatus.textContent = "Checking model list…";
+  try {
+    const ids = await invoke<string[]>("list_models", {
+      baseUrl: address.value, apiKey: chatKey.value, clear: clearKey.checked,
+    });
+    if (current !== probe) return;
+    modelStatus.textContent = ids.length
+      ? `Connected. Found ${ids.length} model${ids.length === 1 ? "" : "s"}.`
+      : "Connected. No models listed. Load a model on the server and try again.";
+    modelList.add(new Option("Choose a model", ""));
+    for (const id of ids) modelList.add(new Option(id, id));
+    modelList.value = ids.includes(modelId.value) ? modelId.value : "";
+    $("model-options").hidden = !ids.length;
+  } catch (error) {
+    if (current === probe) modelStatus.textContent = String(error);
+  } finally {
+    if (current === probe) testModels.disabled = false;
+  }
+};
+
 $("settings-open").addEventListener("click", async () => {
   const { api_key_set, ...config } = await invoke<Omit<Config, "api_key"> & { api_key_set: boolean }>("get_config");
   for (const [name, value] of Object.entries(config)) {
     (settings.elements.namedItem(name) as HTMLInputElement).value = value;
   }
   showKey(settings, "api_key", api_key_set);
+  address.defaultValue = address.value;
+  modelId.defaultValue = modelId.value;
+  resetProbe();
   $("settings-error").textContent = "";
   tabs.first();
   dialog.showModal();

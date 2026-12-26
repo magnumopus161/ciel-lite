@@ -78,10 +78,16 @@
         <button type="button" role="tab" id="tab-avatar" aria-controls="panel-avatar">Character</button>
       </div>
       <div role="tabpanel" id="panel-chat" aria-labelledby="tab-chat">
+        <button type="button" class="border" id="use-ollama">Ollama</button>
+        <button type="button" class="border" id="use-studio">LM Studio</button>
+        <button type="button" class="border" id="use-saved">Restore saved</button>
         <label>API address <input name="base_url" type="url" required /></label>
-        <label>Model <input name="model" /></label>
         <label>API key <input name="api_key" type="password" autocomplete="off" /></label>
         <label class="check" id="api_key_clear" hidden><input name="api_key_clear" type="checkbox" /> Delete the saved key</label>
+        <button type="button" class="border" id="test-models">Test connection</button>
+        <p id="model-status" role="status"></p>
+        <label id="model-options" hidden>Available models <select id="model-list"></select></label>
+        <label>Model <input name="model" placeholder="Choose above or enter a model ID" /></label>
       </div>
       <div role="tabpanel" id="panel-tts" aria-labelledby="tab-tts">
         <label class="check"><input name="tts_enabled" type="checkbox" /> Read replies aloud</label>

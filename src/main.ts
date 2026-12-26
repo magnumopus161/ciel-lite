@@ -40,12 +40,27 @@ function addLine(kind: "user" | "assistant" | "error", text: string) {
   return item;
 }
 
-$("chat").addEventListener("submit", async (event) => {
+const stopButton = $<HTMLButtonElement>("stop");
+
+/** Cuts off the voice and the reply being written. */
+function interrupt() {
+  voice.stop();
+  if (send.disabled) void invoke("stop_chat");
+}
+stopButton.addEventListener("click", interrupt);
+document.addEventListener("keydown", (event) => event.key === "Escape" && interrupt());
+
+$("chat").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = input.value.trim();
   if (!text || send.disabled) return;
   input.value = "";
+  void sendMessage(text);
+});
+
+async function sendMessage(text: string) {
   send.disabled = true;
+  stopButton.hidden = false;
   const speech = voice.reply();
   addLine("user", text);
   history.push({ role: "user", content: text });
@@ -72,7 +87,9 @@ $("chat").addEventListener("submit", async (event) => {
       onTool: tools.channel(),
     });
     reply.textContent = full || "(không có nội dung)";
-    history.push({ role: "assistant", content: full });
+    // Stopped before anything came: nothing to keep in the conversation.
+    if (full) history.push({ role: "assistant", content: full });
+    else history.pop();
     speech.end(full);
     status.textContent = "Sẵn sàng";
   } catch (error) {
@@ -85,10 +102,11 @@ $("chat").addEventListener("submit", async (event) => {
     tools.hide();
     avatar.setTalking(false);
     send.disabled = false;
+    stopButton.hidden = true;
     input.focus();
     if (historyStale) void restoreHistory();
   }
-});
+}
 
 // The conversation as memory has it, after a restart or a deletion.
 let historyStale = false;

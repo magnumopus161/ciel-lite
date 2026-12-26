@@ -5,6 +5,7 @@ mod memory;
 mod observe;
 mod persona;
 mod screen;
+mod stop;
 mod tools;
 mod voice;
 mod window;
@@ -51,7 +52,10 @@ async fn chat(
     gate: State<'_, tools::Gate>,
     on_tool: Channel<tools::Request>,
     on_token: Channel<String>,
+    stopper: State<'_, stop::Stopper>,
 ) -> Result<String, String> {
+    // Armed first, so a press during the screen capture still counts.
+    let mut stop = stopper.arm();
     let mut config = get_config(app.clone())?;
     config.persona = persona::active(&app).prompt;
     let images = if see_screen {
@@ -68,7 +72,8 @@ async fn chat(
         Vec::new()
     };
     let turn = (!automatic).then(|| memory::recall(&app, chat_id, &mut messages));
-    let reply = tools::converse(
+    let partial = std::sync::Mutex::new(String::new());
+    let talk = tools::converse(
         &config,
         &messages,
         &images,
@@ -79,10 +84,16 @@ async fn chat(
         },
         tools::open_in_browser,
         |token| {
+            partial.lock().unwrap_or_else(|e| e.into_inner()).push_str(token);
             let _ = on_token.send(token.to_string());
         },
-    )
-    .await?;
+    );
+    // A stopped reply is kept as far as it got.
+    let finished = stop::until_stopped(&mut stop, talk).await;
+    let reply = match finished {
+        Some(reply) => reply?,
+        None => std::mem::take(&mut *partial.lock().unwrap_or_else(|e| e.into_inner())),
+    };
     if let Some(turn) = turn {
         // Summaries are written in a neutral voice.
         config.persona.clear();
@@ -94,6 +105,7 @@ async fn chat(
 fn main() {
     tauri::Builder::default()
         .manage(tools::Gate::default())
+        .manage(stop::Stopper::default())
         .manage(memory::State::default())
         .setup(|app| {
             window::start(app);
@@ -105,6 +117,7 @@ fn main() {
             set_config,
             chat,
             tools::resolve_tool,
+            stop::stop_chat,
             persona::get_personas,
             persona::set_personas,
             voice::get_voice_config,

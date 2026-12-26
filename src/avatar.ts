@@ -4,7 +4,9 @@ import { VRM, VRMHumanBoneName, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-v
 import { createBlob } from "./blob";
 import type { Emotion } from "./emotion";
 import { GESTURE_SECONDS, gesturePose, SIT_POSE, type GestureName, type Pose } from "./gestures";
+import { isPicture } from "./image-fit";
 import { approach, createBlinker, gazeFrom, idlePose } from "./motion";
+import { createPicture } from "./picture";
 import { flapShape, VOWELS, type Shape } from "./visemes";
 
 const FRAME_MS = 1000 / 30;
@@ -13,6 +15,7 @@ const CURSOR_FRESH_S = 6; // after this long without moving, the mouse stops bei
 const EMOTION_S = 6;
 
 export function createAvatar(canvas: HTMLCanvasElement) {
+  let live: Awaited<ReturnType<typeof import("./live2d").createLive2D>> | null = null;
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   const scene = new THREE.Scene();
@@ -38,6 +41,7 @@ export function createAvatar(canvas: HTMLCanvasElement) {
   let hipsY = 0;
 
   let vrm: VRM | null = null;
+  let picture: Awaited<ReturnType<typeof createPicture>> | null = null;
   let talking = false;
   let mouthSource: (() => number | Shape) | null = null;
   let last = 0;
@@ -74,6 +78,8 @@ export function createAvatar(canvas: HTMLCanvasElement) {
   }
 
   function headPosition(target: THREE.Vector3) {
+    // A picture has no bones; its face is taken to be in the upper part.
+    if (picture) return picture.mesh.localToWorld(target.set(0, 0.8, 0));
     const bone = vrm?.humanoid.getRawBoneNode("head");
     return bone ? bone.getWorldPosition(target) : target.copy(blob.group.position);
   }
@@ -88,7 +94,8 @@ export function createAvatar(canvas: HTMLCanvasElement) {
   function updateGaze(dt: number) {
     let want;
     if (now - cursor.moved < CURSOR_FRESH_S) {
-      const at = toScreen(headPosition(scratch));
+      const area = live?.bounds();
+      const at = area ? { x: area.x + area.width / 2, y: area.y + area.height * 0.22 } : toScreen(headPosition(scratch));
       want = gazeFrom(cursor.x - at.x, cursor.y - at.y);
     } else {
       // Mostly toward the user, with a glance away now and then.
@@ -209,25 +216,64 @@ export function createAvatar(canvas: HTMLCanvasElement) {
     updateMouth(dt);
     updateGaze(dt);
     const blink = blinker(now);
+    if (live) {
+      live.draw(dt, blink, eyes.yaw, eyes.pitch, Math.max(...Object.values(mouth)));
+      return;
+    }
     const gesturing = currentGesture();
+    const frame = { t: now, blink, mouth, feel, yaw: head.yaw, pitch: head.pitch, gesture: gesturing, sit };
     if (vrm) updateVrm(vrm, gesturing, blink, dt);
-    else blob.update({ t: now, blink, mouth, feel, yaw: head.yaw, pitch: head.pitch, gesture: gesturing, sit });
+    else if (picture) {
+      const distance = camera.position.z;
+      const height = 2 * distance * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+      picture.layout(height * camera.aspect, height, standing.aim.y - height / 2);
+      picture.update(frame);
+    } else blob.update(frame);
     renderer.render(scene, camera);
   });
 
+  function removeCharacter() {
+    live?.dispose();
+    live = null;
+    canvas.style.opacity = "";
+    if (vrm) {
+      scene.remove(vrm.scene);
+      VRMUtils.deepDispose(vrm.scene);
+      vrm = null;
+    }
+    if (picture) {
+      scene.remove(picture.group);
+      picture.dispose();
+      picture = null;
+    }
+    blob.group.visible = false;
+  }
+
   async function load(data: ArrayBuffer) {
+    if (data.byteLength >= 4 && new DataView(data).getUint32(0) === 0x504b0304) {
+      const { createLive2D } = await import("./live2d");
+      const next = await createLive2D(canvas, data);
+      removeCharacter();
+      live = next;
+      canvas.style.opacity = "0";
+      return;
+    }
+    if (isPicture(data)) {
+      const next = await createPicture(data);
+      removeCharacter();
+      picture = next;
+      scene.add(next.group);
+      standing = seated = view(1.3, 1.6, 1.25);
+      return;
+    }
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
     const gltf = await loader.parseAsync(data, "");
     const next: VRM | undefined = gltf.userData.vrm;
     if (!next) throw new Error("The file is not a VRM.");
     VRMUtils.rotateVRM0(next);
-    if (vrm) {
-      scene.remove(vrm.scene);
-      VRMUtils.deepDispose(vrm.scene);
-    }
+    removeCharacter();
     vrm = next;
-    blob.group.visible = false;
     scene.add(next.scene);
     if (next.lookAt) next.lookAt.target = eyeTarget;
 
@@ -248,6 +294,7 @@ export function createAvatar(canvas: HTMLCanvasElement) {
 
   /** Screen area the character covers, in viewport CSS pixels. */
   function bounds() {
+    if (live) return live.bounds();
     const box = new THREE.Box3();
     if (vrm) {
       for (const name of Object.values(VRMHumanBoneName)) {
@@ -257,7 +304,7 @@ export function createAvatar(canvas: HTMLCanvasElement) {
       box.expandByScalar(0.12);
       box.max.y += 0.15; // hair above the head bone
     } else {
-      box.setFromObject(blob.group);
+      box.setFromObject(picture ? picture.group : blob.group);
     }
     const area = canvas.getBoundingClientRect();
     const screen = new THREE.Box2();
@@ -276,9 +323,10 @@ export function createAvatar(canvas: HTMLCanvasElement) {
   function anchor(): [number, number] {
     const area = canvas.getBoundingClientRect();
     const middle = area.x + area.width / 2;
-    if (!sitting) return [middle, area.bottom];
+    if (live || !sitting) return [middle, area.bottom];
     // Just under the buttocks, or under the blob.
-    scratch.set(0, vrm ? hipsY - 0.08 : blob.group.position.y - 0.2, 0);
+    // A picture cannot fold its legs, so it rests on its bottom edge.
+    scratch.set(0, vrm ? hipsY - 0.08 : picture ? picture.group.position.y : blob.group.position.y - 0.2, 0);
     return [middle, Math.min(area.bottom, Math.round(toScreen(scratch).y))];
   }
 

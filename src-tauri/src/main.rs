@@ -107,7 +107,7 @@ async fn chat(
     } else {
         Vec::new()
     };
-    let turn = (!automatic).then(|| memory::recall(&app, chat_id, &mut messages));
+    let turn = (!automatic).then(|| memory::recall(&app, chat_id, &mut messages, &config.base_url));
     // After `recall`, so the note is not remembered as something the user said.
     if let (Some(still), Some(last)) = (camera, messages.last_mut()) {
         images.push(camera_still(still)?);
@@ -214,6 +214,8 @@ fn main() {
             memory::memory_delete,
             memory::memory_delete_summary,
             memory::memory_clear,
+            memory::memory_profile,
+            memory::memory_save_profile,
             window::set_layout,
             window::set_perch,
             observe::set_observe,

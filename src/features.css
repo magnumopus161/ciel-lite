@@ -12,7 +12,6 @@ dialog select { font: inherit; color: var(--ink); background: var(--sunken); bor
 .manage { display: flex; gap: 8px; margin-bottom: 8px; }
 button.small { min-height: 28px; padding: 0 12px; font-size: 12px; }
 #chats .actions, #mcp .actions { margin-top: auto; }
-#chat .states label { display: inline-flex; flex-direction: row; align-items: center; gap: 4px; }
 /* Seven buttons share the header pill. */
 header button.icon { width: 26px; }
 #status { min-width: 0; }

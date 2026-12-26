@@ -256,6 +256,28 @@ initTouch({
 
 startSenses({ free, nudge, addLine });
 
+// The switches live in their own sheet; the composer only says what is on.
+const features = $<HTMLDialogElement>("features");
+const active = $("active");
+function summarize() {
+  const on = Array.from(features.querySelectorAll(".feature:has(:checked) strong"), (name) => name.textContent);
+  const states = Array.from(features.querySelectorAll<HTMLElement>(".state"));
+  // The switch already says off.
+  for (const state of states) state.hidden = /^đang tắt$/i.test(state.textContent ?? "");
+  const failed = states.some((state) => /lỗi|chưa cấu hình/i.test(state.textContent ?? ""));
+  active.textContent = failed
+    ? "Có chức năng báo lỗi, bấm Chức năng để xem"
+    : on.length
+      ? `Đang bật: ${on.join(", ")}`
+      : "";
+  active.hidden = !active.textContent;
+}
+features.addEventListener("change", summarize);
+new MutationObserver(summarize).observe(features, { subtree: true, childList: true, characterData: true });
+summarize();
+$("features-open").addEventListener("click", () => features.showModal());
+$("features-close").addEventListener("click", () => features.close());
+
 $("reader-open").addEventListener("click", () => void invoke("open_reader").catch((error) => addLine("error", String(error))));
 $("quit").addEventListener("click", () => getCurrentWindow().close());
 

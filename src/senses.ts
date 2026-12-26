@@ -17,37 +17,12 @@ const MIN_GAP_MS = 60_000;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-function addToggle(id: string, icon: string, label: string, title: string) {
-  const item = document.createElement("label");
-  item.className = "toggle";
-  item.title = title;
-  // Fixed strings only; nothing sensed ever goes through innerHTML.
-  item.innerHTML = `<input id="${id}" type="checkbox" /><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span>${label}</span>`;
-  document.querySelector(".toggles")!.append(item);
-  return item.querySelector("input")!;
-}
-
-function addText(id: string, parent: Element, role?: string) {
-  const item = document.createElement("span");
-  item.id = id;
-  if (role) item.setAttribute("role", role);
-  parent.append(item);
-  return item;
-}
-
 export function startSenses({ free, nudge, addLine }: Host) {
-  const hear = addToggle("hear", '<path d="M7 16c0 4 6 5 7 1s4-4 4-9a6 6 0 0 0-12 0M9.500 9a2.500 2.500 0 0 1 5 0c0 2-2.500 2.500-2.500 4.500"/>', "Nghe máy", "Nghe âm thanh máy phát ra để bình luận video, game");
-  const events = addToggle("events", '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4"/>', "Sự kiện", "Để ý ứng dụng đang mở và bài đang phát");
-  const box = document.createElement("div");
-  box.className = "senses";
-  document.querySelector(".states")!.after(box);
-  const lines = document.createElement("p");
-  box.append(lines);
-  lines.append("Nghe máy: ");
-  const hearState = addText("hear-state", lines, "status");
-  lines.append(" · Sự kiện: ");
-  const eventsState = addText("events-state", lines, "status");
-  const note = addText("senses-note", box);
+  const hear = $<HTMLInputElement>("hear");
+  const events = $<HTMLInputElement>("events");
+  const hearState = $("hear-state");
+  const eventsState = $("events-state");
+  const note = $("senses-note");
 
   async function disclose() {
     const [stt, llm] = await invoke<[string, string]>("senses_targets");

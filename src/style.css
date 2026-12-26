@@ -205,3 +205,36 @@ dialog .actions { flex: none; padding-top: 12px; border-top: 1px solid var(--lin
 }
 #settings-error { margin: 0; color: #e5484d; }
 #settings-error:empty { display: none; }
+
+/* ---- room to breathe ---- */
+body { padding: 8px; }
+main { gap: 10px; padding-top: 10px; }
+#log { gap: 10px; padding: 16px 6px 4px; }
+#log li { padding: 10px 15px; }
+#chat { padding: 10px; border-radius: 26px; }
+.row { gap: 8px; }
+#chat .row > button.icon { flex: none; width: 36px; min-height: 36px; }
+#active { margin: 8px 6px 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+dialog { padding: 20px; }
+dialog h1 { margin-bottom: 16px; }
+dialog label { gap: 6px; margin-bottom: 14px; }
+dialog .actions { gap: 10px; margin-top: 12px; padding-top: 14px; }
+[role=tabpanel] > button { margin: 0 8px 14px 0; }
+.manage { gap: 10px; margin: 4px 0 6px; }
+#chats-list li { padding-bottom: 12px; margin-bottom: 12px; }
+#chats-list button { margin-right: 8px; }
+#memory-list li { margin-bottom: 10px; padding: 12px 12px 14px 14px; }
+
+/* ---- the sheet of switches ---- */
+.features { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
+.features h2 { margin: 20px 0 10px; font-size: 12px; color: var(--muted); }
+.features h2:first-child { margin-top: 0; }
+dialog label.feature { gap: 12px; margin-bottom: 8px; padding: 12px 14px; border-radius: 16px; background: var(--sunken); }
+.feature > svg { flex: none; }
+.feature > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.feature small { font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+.feature .state { color: var(--sky); font-weight: 600; }
+.feature .state:empty { display: none; }
+.feature input { background: var(--surface); }
+.option { margin: 0 0 8px; padding: 0 14px; font-size: 12px; color: var(--muted); }
+.option label { margin: 0; flex-direction: row; align-items: center; gap: 8px; }

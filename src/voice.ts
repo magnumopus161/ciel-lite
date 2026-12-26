@@ -1,6 +1,6 @@
 // Text-to-speech with lip-sync, and push-to-talk speech-to-text.
-import { invoke } from "@tauri-apps/api/core";
-import { encodeWav, mouthLevel, speakableText, takeSentences } from "./audio";
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { encodeWav, mouthLevel, speakableText, takeSentences, voiceName, wavStream, type Pcm } from "./audio";
 import { clearedKeys, showKey } from "./keys";
 import { type Shape, vowelShape } from "./visemes";
 
@@ -38,16 +38,19 @@ export function initVoice(
   let config: VoiceConfig | undefined;
 
   const context = new AudioContext();
-  let turn = 0; // bumped by stop(), so late audio is dropped
+  let turn = Date.now(); // bumped by stop(), so late audio is dropped; Rust compares it too
+  const sources = new Set<AudioBufferSourceNode>();
+  let wake = () => {}; // ends the wait of the sentence being played
   let waiting = 0; // sentences of this turn still to be read
-  let source: AudioBufferSourceNode | null = null;
   let utterance: SpeechSynthesisUtterance | null = null;
 
   function stop() {
     turn++;
     waiting = 0;
-    source?.stop();
-    source = null;
+    void invoke("hush", { turn });
+    for (const node of sources) node.stop();
+    sources.clear();
+    wake();
     utterance = null;
     speechSynthesis.cancel();
     avatar.setMouth(null);
@@ -68,28 +71,87 @@ export function initVoice(
     });
   }
 
-  async function play(data: ArrayBuffer, mine: number) {
+  /** One sentence's audio, collected while Rust downloads it. */
+  function download(text: string, lang: string, mine: number) {
+    const audio = { chunks: [] as ArrayBuffer[], done: false, error: null as unknown, changed: () => {}, start };
+    function start() {
+      return new Promise<void>((resolve) => {
+        const finish = (error?: unknown) => {
+          audio.error ??= error;
+          audio.done = true;
+          audio.changed();
+          resolve();
+        };
+        if (mine !== turn) return finish();
+        const onChunk = new Channel<ArrayBuffer>((data) => {
+          if (!data.byteLength) return finish(); // the empty message ends the audio
+          audio.chunks.push(data);
+          audio.changed();
+        });
+        const words = lang ? invoke<string>("translate", { text, language: lang }) : Promise.resolve(text);
+        words.then((spoken) => invoke("speak", { text: spoken, turn: mine, onChunk })).catch(finish);
+      });
+    }
+    return audio;
+  }
+
+  /** Plays a sentence while it downloads, each piece right after the one before. */
+  async function play(audio: ReturnType<typeof download>, mine: number) {
     await context.resume();
-    const buffer = await context.decodeAudioData(data);
-    if (mine !== turn) return;
     const analyser = context.createAnalyser();
     analyser.fftSize = 1024;
+    analyser.connect(context.destination);
     const samples = new Float32Array(analyser.fftSize);
     const spectrum = new Float32Array(analyser.frequencyBinCount);
     analyser.smoothingTimeConstant = 0.4; // vowels change quickly
-    const node = context.createBufferSource();
-    node.buffer = buffer;
-    node.connect(analyser).connect(context.destination);
-    await new Promise<void>((resolve) => {
-      node.onended = () => resolve();
-      source = node;
-      node.start();
+    const wav = wavStream();
+    let read = 0;
+    let at = 0;
+    let playing = 0;
+    let decoded = false;
+
+    function schedule(buffer: AudioBuffer) {
+      const node = context.createBufferSource();
+      node.buffer = buffer;
+      node.connect(analyser);
+      at = Math.max(at, context.currentTime + 0.03);
+      node.start(at);
+      at += buffer.duration;
+      playing++;
+      sources.add(node);
+      node.onended = () => {
+        sources.delete(node);
+        playing--;
+        wake();
+      };
       avatar.setMouth(() => {
         analyser.getFloatTimeDomainData(samples);
         analyser.getFloatFrequencyData(spectrum);
         return vowelShape(spectrum, context.sampleRate / analyser.fftSize, mouthLevel(samples));
       });
-    });
+    }
+    function queuePcm({ rate, channels }: Pcm) {
+      const buffer = context.createBuffer(channels.length, channels[0].length, rate);
+      channels.forEach((data, i) => buffer.copyToChannel(data, i));
+      schedule(buffer);
+    }
+
+    while (mine === turn) {
+      if (read < audio.chunks.length) {
+        const pcm = wav.push(new Uint8Array(audio.chunks[read++]));
+        if (pcm) queuePcm(pcm);
+      } else if (audio.done && wav.whole && !decoded && !audio.error) {
+        decoded = true;
+        const buffer = await context.decodeAudioData(await new Blob(audio.chunks).arrayBuffer());
+        if (mine === turn) schedule(buffer);
+      } else if (audio.done && !playing) {
+        break;
+      } else {
+        await new Promise<void>((resolve) => (wake = audio.changed = resolve));
+      }
+    }
+    analyser.disconnect();
+    if (audio.error) throw audio.error;
   }
 
   /** Reads a reply aloud sentence by sentence while it is still being written. */
@@ -97,6 +159,7 @@ export function initVoice(
     stop();
     const mine = turn;
     let queue = Promise.resolve();
+    let downloads = Promise.resolve();
     let from = 0;
     let ended = false;
     let failed = false;
@@ -104,22 +167,18 @@ export function initVoice(
     function say(sentence: string) {
       const text = speakableText(sentence);
       if (!text) return;
-      // Ask for the audio now, so it is ready when the sentence before it ends.
+      // One download at a time, each starting when the one before it ends: a
+      // local server slows down when asked for two sentences at once.
       const lang = language();
-      const spoken = lang ? invoke<string>("translate", { text, language: lang }) : Promise.resolve(text);
-      const audio = config!.tts_url.trim()
-        ? spoken.then((words) => invoke<ArrayBuffer>("speak", { text: words }))
-        : null;
-      // Both are reported when the sentence's turn to play comes.
-      spoken.catch(() => {});
-      audio?.catch(() => {});
+      const audio = config!.tts_url.trim() ? download(text, lang, mine) : null;
+      if (audio) downloads = downloads.then(audio.start);
       waiting++;
       queue = queue.then(async () => {
         if (mine !== turn) return;
         if (failed) return void waiting--;
         try {
-          if (audio) await play(await audio, mine);
-          else await sayLocally(await spoken, lang || "vi", mine);
+          if (audio) await play(audio, mine);
+          else await sayLocally(lang ? await invoke<string>("translate", { text, language: lang }) : text, lang || "vi", mine);
           if (mine === turn) avatar.setMouth(null);
         } catch (error) {
           failed = true;
@@ -279,10 +338,32 @@ export function initVoice(
   }
   preset("tts-gemini", { tts_url: gemini, tts_model: "gemini-3.8-flash-lite-tts", tts_voice: "Kore", tts_key: "" });
   preset("stt-gemini", { stt_url: gemini, stt_model: "gemini-3.1-flash-lite", stt_key: "" });
-  $("tts-gemini").addEventListener("click", () => (field("tts_enabled").checked = true));
+  preset("tts-local", { tts_url: "http://127.0.0.1:8123/v1", tts_model: "vieneu-v3-turbo", tts_voice: "Mai Anh", tts_key: "" });
+  for (const id of ["tts-gemini", "tts-local"]) $(id).addEventListener("click", () => (field("tts_enabled").checked = true));
   $("stt-gemini").addEventListener("click", () => (field("stt_enabled").checked = true));
 
+  // A reference clip becomes a new voice on the server, used once "Lưu" is pressed.
+  const clip = $<HTMLInputElement>("voice-clip");
+  const note = $("voice-clip-note");
+  clip.addEventListener("change", async () => {
+    const file = clip.files?.[0];
+    if (!file) return;
+    const name = voiceName(file.name);
+    note.textContent = "Đang clone giọng…";
+    try {
+      const audio = Array.from(new Uint8Array(await file.arrayBuffer()));
+      const [url, key] = [field("tts_url").value, field("tts_key").value];
+      await invoke("clone_voice", { url, key, name, fileName: file.name, audio });
+      field("tts_voice").value = name;
+      note.textContent = `Đã thêm giọng "${name}". Bấm Lưu để dùng.`;
+    } catch (error) {
+      note.textContent = `Không clone được: ${error}`;
+    }
+    clip.value = "";
+  });
+
   $("settings-open").addEventListener("click", () => {
+    note.textContent = "";
     load().then(() => {
       const { tts_key_set, stt_key_set, ...shown } = config!;
       for (const [name, value] of Object.entries(shown)) {

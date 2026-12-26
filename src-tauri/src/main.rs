@@ -208,6 +208,8 @@ fn main() {
             voice::get_voice_config,
             voice::set_voice_config,
             voice::speak,
+            voice::hush,
+            voice::clone_voice,
             voice::transcribe,
             memory::memory_history,
             memory::memory_chats,

@@ -2,7 +2,12 @@
 //! endpoints, plus Gemini's own API, which has no OpenAI-style audio paths.
 //! Settings live in voice.json next to config.json.
 
-use std::{fs, path::PathBuf, time::Duration};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use reqwest::{multipart, Client, RequestBuilder, Response};
@@ -17,6 +22,10 @@ const MAX_SPEECH_CHARS: usize = 4096;
 /// OpenAI's limit for one upload; a minute of 16 kHz WAV is about 2 MB.
 const MAX_AUDIO_BYTES: usize = 25 * 1024 * 1024;
 const GEMINI_HOST: &str = "generativelanguage.googleapis.com";
+/// A voice clip is a few seconds long; anything larger is the wrong file.
+const MAX_CLIP_BYTES: usize = 10 * 1024 * 1024;
+/// The newest reply being read; audio still downloading for an older one is dropped.
+static LIVE_TURN: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
@@ -164,7 +173,8 @@ fn gemini_audio(reply: &Value) -> Result<Vec<u8>, String> {
     Ok(wav)
 }
 
-async fn synthesize(config: &VoiceConfig, text: &str) -> Result<Vec<u8>, String> {
+/// Hands the audio to `sink` as it arrives, until `sink` says it is no longer wanted.
+async fn synthesize(config: &VoiceConfig, text: &str, mut sink: impl FnMut(Vec<u8>) -> bool) -> Result<(), String> {
     let input: String = text.chars().take(MAX_SPEECH_CHARS).collect();
     if is_gemini(&config.tts_url) {
         let body = json!({
@@ -175,7 +185,8 @@ async fn synthesize(config: &VoiceConfig, text: &str) -> Result<Vec<u8>, String>
             },
         });
         let url = gemini_url(&config.tts_url, or(&config.tts_model, "gemini-3.8-flash-lite-tts"));
-        return gemini_audio(&gemini(url, &config.tts_key, &body, "TTS").await?);
+        sink(gemini_audio(&gemini(url, &config.tts_key, &body, "TTS").await?)?);
+        return Ok(());
     }
     let body = json!({
         "model": or(&config.tts_model, "tts-1"),
@@ -184,9 +195,13 @@ async fn synthesize(config: &VoiceConfig, text: &str) -> Result<Vec<u8>, String>
         "response_format": "wav",
     });
     let request = client()?.post(endpoint(&config.tts_url, "audio/speech")).json(&body);
-    let response = send(request, &config.tts_key, "TTS").await?;
-    let audio = response.bytes().await.map_err(|e| format!("mất kết nối TTS: {e}"))?;
-    Ok(audio.to_vec())
+    let mut response = send(request, &config.tts_key, "TTS").await?;
+    while let Some(chunk) = response.chunk().await.map_err(|e| format!("mất kết nối TTS: {e}"))? {
+        if !chunk.is_empty() && !sink(chunk.to_vec()) {
+            break;
+        }
+    }
+    Ok(())
 }
 
 async fn recognize(config: &VoiceConfig, wav: Vec<u8>) -> Result<String, String> {
@@ -225,11 +240,54 @@ async fn recognize(config: &VoiceConfig, wav: Vec<u8>) -> Result<String, String>
     Ok(text.trim().to_string())
 }
 
-/// Audio for `text` from the configured endpoint; the WebView plays and lip-syncs it.
+/// Audio for `text` from the configured endpoint, streamed so the WebView can
+/// start playing before the sentence is finished. An empty message ends it.
 #[tauri::command]
-pub async fn speak(app: AppHandle, text: String) -> Result<ipc::Response, String> {
+pub async fn speak(
+    app: AppHandle,
+    text: String,
+    turn: u64,
+    on_chunk: ipc::Channel<ipc::InvokeResponseBody>,
+) -> Result<(), String> {
+    LIVE_TURN.fetch_max(turn, Ordering::Relaxed);
     let config = with_chat_key(load_voice_config(&app)?, &crate::load_config(&app)?);
-    Ok(ipc::Response::new(synthesize(&config, &text).await?))
+    let wanted = || LIVE_TURN.load(Ordering::Relaxed) <= turn;
+    let send = |bytes| on_chunk.send(ipc::InvokeResponseBody::Raw(bytes)).is_ok();
+    if wanted() {
+        synthesize(&config, &text, |bytes| wanted() && send(bytes)).await?;
+    }
+    send(Vec::new());
+    Ok(())
+}
+
+/// Drops the audio of every reply before `turn`, which also stops the server making it.
+#[tauri::command]
+pub fn hush(turn: u64) {
+    LIVE_TURN.fetch_max(turn, Ordering::Relaxed);
+}
+
+/// Sends a reference clip to a server that can clone voices (POST /voices, as
+/// VieNeu-TTS has it). The address and key come from the form, saved or not.
+#[tauri::command]
+pub async fn clone_voice(app: AppHandle, url: String, key: String, name: String, file_name: String, audio: Vec<u8>) -> Result<(), String> {
+    if url.trim().is_empty() || is_gemini(&url) {
+        return Err("địa chỉ API đọc này không clone được giọng".into());
+    }
+    // A saved key never reaches the window, so an empty field means the saved one, for the same address only.
+    let old = stored_voice_config(&app)?;
+    let key = secret::reveal(&secret::update(&key, &old.tts_key, false, &old.tts_url, &url)?)?;
+    enroll(&url, &key, name, file_name, audio).await
+}
+
+async fn enroll(url: &str, key: &str, name: String, file_name: String, audio: Vec<u8>) -> Result<(), String> {
+    if audio.len() > MAX_CLIP_BYTES {
+        return Err("đoạn giọng mẫu quá lớn (tối đa 10 MB)".into());
+    }
+    let file = multipart::Part::bytes(audio).file_name(file_name);
+    let form = multipart::Form::new().text("name", name).part("file", file);
+    let request = client()?.post(endpoint(url, "voices")).multipart(form);
+    send(request, key, "clone giọng").await?;
+    Ok(())
 }
 
 /// One window of system audio for the hearing sense, which has its own switch.
@@ -328,11 +386,33 @@ mod tests {
         assert!(config.tts_url.is_empty() && config.stt_url.is_empty());
     }
 
+    fn speech(config: &VoiceConfig, text: &str) -> Result<Vec<u8>, String> {
+        let mut audio = Vec::new();
+        let sink = |chunk: Vec<u8>| {
+            audio.extend(chunk);
+            true
+        };
+        tauri::async_runtime::block_on(synthesize(config, text, sink))?;
+        Ok(audio)
+    }
+
+    #[test]
+    fn a_reference_clip_is_uploaded_under_its_name() {
+        let (url, server) = serve("200 OK", b"{}");
+        let upload = enroll(&url, "", "Giọng Tôi".into(), "a.wav".into(), b"RIFFclip".to_vec());
+        tauri::async_runtime::block_on(upload).unwrap();
+        let request = String::from_utf8_lossy(&server.join().unwrap()).into_owned();
+        assert!(request.starts_with("POST /v1/voices "), "{request}");
+        for part in ["name=\"name\"\r\n\r\nGiọng Tôi", "filename=\"a.wav\"", "RIFFclip"] {
+            assert!(request.contains(part), "missing {part}: {request}");
+        }
+    }
+
     #[test]
     fn synthesize_posts_the_text_and_returns_the_audio() {
         let (url, server) = serve("200 OK", b"RIFFaudio");
         let config = VoiceConfig { tts_url: url, tts_key: "k".into(), ..Default::default() };
-        let audio = tauri::async_runtime::block_on(synthesize(&config, "xin chào")).unwrap();
+        let audio = speech(&config, "xin chào").unwrap();
         assert_eq!(audio, b"RIFFaudio");
         let request = String::from_utf8(server.join().unwrap()).unwrap();
         assert!(request.starts_with("POST /v1/audio/speech "), "{request}");
@@ -368,7 +448,7 @@ mod tests {
     fn server_errors_are_reported_with_status_and_body() {
         let (url, server) = serve("500 Internal Server Error", b"boom");
         let config = VoiceConfig { tts_url: url, ..Default::default() };
-        let error = tauri::async_runtime::block_on(synthesize(&config, "a")).unwrap_err();
+        let error = speech(&config, "a").unwrap_err();
         assert!(error.contains("500") && error.contains("boom"), "{error}");
         server.join().unwrap();
     }

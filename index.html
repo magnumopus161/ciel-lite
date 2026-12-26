@@ -74,12 +74,15 @@
       </div>
       <div role="tabpanel" id="panel-tts" aria-labelledby="tab-tts">
         <label class="check"><input name="tts_enabled" type="checkbox" /> Đọc câu trả lời</label>
+        <button type="button" id="tts-local" class="border">Điền sẵn TTS local</button>
         <button type="button" id="tts-gemini" class="border">Điền sẵn Gemini (cloud)</button>
         <label>Địa chỉ API đọc (trống: giọng có sẵn của máy) <input name="tts_url" type="url" /></label>
         <label>Model đọc <input name="tts_model" placeholder="tts-1" /></label>
         <label>Giọng <input name="tts_voice" placeholder="alloy" /></label>
         <label>API key đọc (Gemini: trống thì dùng key ở tab Model) <input name="tts_key" type="password" autocomplete="off" /></label>
         <label class="check" id="tts_key_clear" hidden><input name="tts_key_clear" type="checkbox" /> Xóa key đã lưu</label>
+        <label>Giọng mẫu để clone (TTS local, 3–8 giây; chỉ dùng giọng bạn được phép) <input id="voice-clip" type="file" accept=".wav,.mp3,.flac,.ogg,.m4a" /></label>
+        <p id="voice-clip-note" role="status"></p>
       </div>
       <div role="tabpanel" id="panel-stt" aria-labelledby="tab-stt">
         <label class="check"><input name="stt_enabled" type="checkbox" /> Nhấn giữ để nói</label>

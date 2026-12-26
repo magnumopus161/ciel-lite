@@ -32,6 +32,77 @@ export function encodeWav(samples: Float32Array, rate: number): Uint8Array<Array
   return new Uint8Array(view.buffer);
 }
 
+export type Pcm = { rate: number; channels: Float32Array<ArrayBuffer>[] };
+
+/**
+ * Reads a WAV that is still arriving. Each push returns the samples completed
+ * by those bytes, or null if there are none yet. `whole` turns true when the
+ * data is not 16-bit PCM WAV and has to be decoded in one piece.
+ */
+export function wavStream() {
+  let pending = new Uint8Array(0);
+  let format: { rate: number; count: number } | null = null;
+  let inData = false;
+  const stream = { whole: false, push };
+
+  function giveUp() {
+    stream.whole = true;
+    return false;
+  }
+
+  function header(): boolean {
+    if (pending.length < 12) return false;
+    const view = new DataView(pending.buffer, pending.byteOffset, pending.length);
+    const tag = (at: number) => String.fromCharCode(...pending.subarray(at, at + 4));
+    if (tag(0) !== "RIFF" || tag(8) !== "WAVE") return giveUp();
+    for (let at = 12; at + 8 <= pending.length; ) {
+      // The data size is not read: a streaming server does not know it yet.
+      if (tag(at) === "data") {
+        if (!format) return giveUp();
+        pending = pending.slice(at + 8);
+        return (inData = true);
+      }
+      const size = view.getUint32(at + 4, true);
+      if (at + 8 + size > pending.length) return false;
+      if (tag(at) === "fmt ") {
+        const [code, count] = [view.getUint16(at + 8, true), view.getUint16(at + 10, true)];
+        const rate = view.getUint32(at + 12, true);
+        if ((code !== 1 && code !== 0xfffe) || view.getUint16(at + 22, true) !== 16 || !count) return giveUp();
+        format = { rate, count };
+      }
+      at += 8 + size + (size % 2);
+    }
+    return false;
+  }
+
+  function push(chunk: Uint8Array): Pcm | null {
+    if (stream.whole) return null;
+    const joined = new Uint8Array(pending.length + chunk.length);
+    joined.set(pending);
+    joined.set(chunk, pending.length);
+    pending = joined;
+    if (!inData && !header()) return null;
+    const { rate, count } = format!;
+    const frames = Math.floor(pending.length / (2 * count));
+    if (!frames) return null;
+    const view = new DataView(pending.buffer, pending.byteOffset, pending.length);
+    const channels = Array.from({ length: count }, (_, c) =>
+      Float32Array.from({ length: frames }, (_, i) => view.getInt16((i * count + c) * 2, true) / 32768),
+    );
+    pending = pending.slice(frames * 2 * count);
+    return { rate, channels };
+  }
+
+  return stream;
+}
+
+/** A voice name the cloning server accepts, made from the clip's file name. */
+export function voiceName(fileName: string): string {
+  const stem = fileName.replace(/\.[^.]*$/, "").normalize("NFC");
+  const clean = stem.replace(/[^\p{L}\p{N} .\-_]/gu, " ").replace(/\s+/g, " ");
+  return clean.replace(/^[^\p{L}\p{N}]+/u, "").slice(0, 64).trim() || "giong mau";
+}
+
 /** What should be read aloud: no code blocks, link targets, markdown marks or emoji. */
 export function speakableText(text: string): string {
   return text

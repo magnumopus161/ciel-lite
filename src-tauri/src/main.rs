@@ -1,0 +1,68 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod llm;
+mod screen;
+
+use std::{fs, path::PathBuf};
+
+use llm::{Config, Message};
+use tauri::{ipc::Channel, AppHandle, Manager, WebviewWindow};
+
+fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("config.json"))
+}
+
+#[tauri::command]
+fn get_config(app: AppHandle) -> Result<Config, String> {
+    match fs::read_to_string(config_path(&app)?) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("config.json hỏng: {e}")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+fn set_config(app: AppHandle, config: Config) -> Result<(), String> {
+    let path = config_path(&app)?;
+    let temp = path.with_extension("tmp");
+    let text = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+    fs::write(&temp, text).map_err(|e| e.to_string())?;
+    fs::rename(&temp, &path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn chat(
+    app: AppHandle,
+    window: WebviewWindow,
+    messages: Vec<Message>,
+    see_screen: bool,
+    on_token: Channel<String>,
+) -> Result<String, String> {
+    let config = get_config(app)?;
+    let images = if see_screen {
+        // Keep our own window out of the capture.
+        window.set_content_protected(true).map_err(|e| e.to_string())?;
+        let shots = tauri::async_runtime::spawn_blocking(|| {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            screen::capture_all()
+        })
+        .await;
+        window.set_content_protected(false).map_err(|e| e.to_string())?;
+        shots.map_err(|e| e.to_string())??
+    } else {
+        Vec::new()
+    };
+    llm::stream_chat(&config, &messages, &images, |token| {
+        let _ = on_token.send(token.to_string());
+    })
+    .await
+}
+
+fn main() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![get_config, set_config, chat])
+        .run(tauri::generate_context!())
+        .expect("không khởi động được ứng dụng");
+}

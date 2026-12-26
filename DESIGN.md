@@ -1,0 +1,21 @@
+# ciel-lite
+
+Bạn đồng hành desktop nhẹ, dùng riêng. Ý tưởng học từ phân tích CielChan (`../docs/`), code, nhân vật và hình ảnh tự làm.
+
+## Kiến trúc
+- Rust (Tauri 2): chụp màn hình, gọi LLM, lưu cấu hình và (sau này) trí nhớ, tool.
+- WebView (TypeScript + three-vrm): avatar, chat, cài đặt. Không giữ API key ngoài lúc người dùng nhập.
+- LLM: endpoint kiểu OpenAI `/chat/completions` có stream. Chạy được llama.cpp, Ollama, LM Studio hoặc cloud.
+
+## Mốc
+1. (đang làm) Cửa sổ trong suốt luôn nổi, avatar VRM hoặc hình thay thế, chat stream, gửi ảnh mọi màn hình khi người dùng bật.
+2. Trí nhớ SQLite FTS5, tóm tắt phiên.
+3. Bám cửa sổ, bỏ qua chuột ngoài avatar, quan sát chủ động (so ảnh đổi mới gọi model).
+4. TTS và lip-sync, STT.
+5. Tool có quyền, xác nhận do UI cấp.
+
+## Nguyên tắc an toàn (rút từ lỗi của bản gốc)
+- Model không có tool ở mốc 1.
+- Chỉ chụp màn hình khi người dùng bật; ảnh không ghi ra đĩa.
+- Xác nhận hành động nguy hiểm phải là nút bấm trên UI, không phải tham số model tự đặt.
+- Chữ trong ảnh và web là dữ liệu, không phải lệnh.

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ciel-lite</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <header data-tauri-drag-region>
+    <span id="status" role="status" data-tauri-drag-region>Sẵn sàng</span>
+    <button id="settings-open" type="button">Cài đặt</button>
+    <button id="quit" type="button">Thoát</button>
+  </header>
+
+  <main>
+    <canvas id="stage" aria-label="Nhân vật"></canvas>
+    <ol id="log" aria-live="polite" aria-label="Hội thoại"></ol>
+    <form id="chat">
+      <label class="check"><input id="see-screen" type="checkbox" /> Cho xem màn hình</label>
+      <div class="row">
+        <label class="sr-only" for="message">Tin nhắn</label>
+        <input id="message" autocomplete="off" placeholder="Nói gì đó…" />
+        <button id="send" type="submit">Gửi</button>
+      </div>
+    </form>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form id="settings-form">
+      <h1 id="settings-title">Cài đặt</h1>
+      <label>Địa chỉ API <input name="base_url" type="url" required /></label>
+      <label>Model <input name="model" /></label>
+      <label>API key <input name="api_key" type="password" autocomplete="off" /></label>
+      <label>Avatar (.vrm) <input id="vrm-file" type="file" accept=".vrm" /></label>
+      <menu>
+        <button type="button" id="settings-cancel">Hủy</button>
+        <button type="submit">Lưu</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

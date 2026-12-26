@@ -232,6 +232,12 @@ pub async fn speak(app: AppHandle, text: String) -> Result<ipc::Response, String
     Ok(ipc::Response::new(synthesize(&config, &text).await?))
 }
 
+/// One window of system audio for the hearing sense, which has its own switch.
+pub(crate) async fn hear(app: AppHandle, wav: Vec<u8>) -> Result<String, String> {
+    let config = with_chat_key(load_voice_config(&app)?, &crate::load_config(&app)?);
+    recognize(&config, wav).await
+}
+
 /// The raw IPC body is one WAV recording.
 #[tauri::command]
 pub async fn transcribe(app: AppHandle, request: ipc::Request<'_>) -> Result<String, String> {

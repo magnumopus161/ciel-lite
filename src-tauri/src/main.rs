@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod desktop;
+mod events;
+mod hearing;
 mod llm;
 mod memory;
 mod mood;
@@ -54,6 +56,13 @@ fn set_config(app: AppHandle, mut config: Config, clear: Vec<String>) -> Result<
     let clear = clear.iter().any(|name| name == "api_key");
     config.api_key = secret::update(&config.api_key, &old.api_key, clear, &old.base_url, &config.base_url)?;
     secret::write_json(&config_path(&app)?, &config)
+}
+
+/// The STT and chat addresses, so the window can say where heard audio and titles go.
+#[tauri::command]
+fn senses_targets(app: AppHandle) -> Result<(String, String), String> {
+    let stt = voice::get_voice_config(app.clone())?["stt_url"].as_str().unwrap_or_default().to_string();
+    Ok((stt, stored_config(&app)?.base_url))
 }
 
 #[tauri::command]
@@ -118,6 +127,8 @@ fn main() {
                 let _ = secret::migrate(&path.with_file_name("voice.json"), &["tts_key", "stt_key"]);
             }
             desktop::start(app)?;
+            events::start(app);
+            hearing::start(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -136,7 +147,10 @@ fn main() {
             memory::memory_clear,
             window::set_layout,
             window::set_perch,
-            observe::set_observe
+            observe::set_observe,
+            hearing::set_hearing,
+            events::set_desktop_events,
+            senses_targets
         ])
         .run(tauri::generate_context!())
         .expect("không khởi động được ứng dụng");

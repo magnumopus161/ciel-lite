@@ -1,0 +1,5 @@
+/* Six toggles fit better in two rows of three. */
+#chat .toggles { grid-template-columns: repeat(3, 1fr); }
+.senses { margin: 0 .25rem .375rem; font-size: .8rem; opacity: .75; }
+.senses p { margin: 0 0 .125rem; }
+#senses-note { display: block; max-block-size: 3.6em; overflow-y: auto; overflow-wrap: anywhere; }

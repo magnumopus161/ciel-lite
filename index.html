@@ -22,7 +22,7 @@
 
   <script type="module" src="/src/live-chat.ts"></script>
   <main>
-    <canvas id="stage" aria-label="Character"></canvas>
+    <div class="character"><canvas id="stage" aria-label="Character"></canvas></div>
     <ol id="log" aria-live="polite" aria-label="Conversation"></ol>
     <section id="tool-card" aria-labelledby="tool-title" hidden>
       <h2 id="tool-title"></h2>
@@ -137,7 +137,8 @@
         <label class="check" id="stt_key_clear" hidden><input name="stt_key_clear" type="checkbox" /> Delete the saved key</label>
       </div>
       <div role="tabpanel" id="panel-avatar" aria-labelledby="tab-avatar">
-        <label>Avatar (a .vrm model, or a PNG, JPG or WebP picture; a transparent background looks best) <input id="vrm-file" type="file" accept=".vrm,.png,.jpg,.jpeg,.webp" /></label>
+        <label>Avatar (Live2D Cubism ZIP, Ciel 2D rig, VRM, PNG, JPG or WebP) <input id="vrm-file" type="file" accept=".zip,.ciel2d,.vrm,.png,.jpg,.jpeg,.webp" /></label>
+        <small>Cubism ZIP runs a real Live2D .moc3 model (requires local Cubism Core). Ciel 2D (.ciel2d) is a local layered 2D rig preview, not a Cubism model. Pictures use the flat preview.</small>
         <output id="avatar-state" for="vrm-file" aria-live="polite"></output>
       </div>
       <p id="settings-error" role="alert"></p>

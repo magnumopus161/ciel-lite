@@ -2,14 +2,16 @@
 import * as THREE from "three";
 import type { Frame } from "./blob";
 import { fit } from "./image-fit";
+import { faceRig, isRig } from "./face-rig";
 
 const MAX_SIDE = 2048;
 
 export async function createPicture(data: ArrayBuffer) {
-  const blob = new Blob([data]);
-  let bitmap = await createImageBitmap(blob, { imageOrientation: "flipY" });
+  const rig = isRig(data) ? await faceRig(data) : null;
+  const blob = rig ? null : new Blob([data]);
+  let bitmap = rig?.canvas ?? await createImageBitmap(blob!, { imageOrientation: "flipY" });
   const longest = Math.max(bitmap.width, bitmap.height);
-  if (longest > MAX_SIDE) {
+  if (blob && bitmap instanceof ImageBitmap && longest > MAX_SIDE) {
     const scale = MAX_SIDE / longest;
     const size = {
       resizeWidth: Math.max(1, Math.round(bitmap.width * scale)),
@@ -20,7 +22,11 @@ export async function createPicture(data: ArrayBuffer) {
   }
 
   const texture = new THREE.Texture(bitmap);
-  texture.flipY = false; // already flipped while decoding
+  texture.flipY = !!rig;
+  if (rig) {
+    texture.generateMipmaps = false;
+    texture.minFilter = THREE.LinearFilter;
+  }
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
   // The origin is at the bottom edge, so scaling and tilting keep the feet in place.
@@ -37,9 +43,12 @@ export async function createPicture(data: ArrayBuffer) {
     group.position.y = bottom + viewHeight * 0.03; // room to hop without leaving the view
   }
 
-  function update({ t, mouth, feel, yaw, pitch, gesture }: Frame) {
+  function update({ t, mouth, feel, yaw, pitch, gesture, blink, eyeYaw, eyePitch }: Frame) {
     const at = (bone: string, axis: number) => gesture[bone]?.[axis] ?? 0;
     const open = mouth.aa + mouth.ih + mouth.ou + mouth.ee + mouth.oh;
+    if (rig && rig.draw(blink, eyeYaw ?? yaw, eyePitch ?? pitch, mouth, feel)) {
+      texture.needsUpdate = true;
+    }
     const breathe = Math.sin(t * 1.6) * 0.006;
     const talk = open * Math.abs(Math.sin(t * 9)) * 0.018;
     const hop = feel.happy * Math.abs(Math.sin(t * 5)) * 0.03;
@@ -57,8 +66,9 @@ export async function createPicture(data: ArrayBuffer) {
     geometry.dispose();
     material.dispose();
     texture.dispose();
-    bitmap.close();
+    if (bitmap instanceof ImageBitmap) bitmap.close();
+    rig?.dispose();
   }
 
-  return { group, mesh, layout, update, dispose };
+  return { group, mesh, faceY: rig?.faceY ?? 0.8, layout, update, dispose };
 }

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod llm;
+mod memory;
 mod screen;
 
 use std::{fs, path::PathBuf};
@@ -36,11 +37,11 @@ fn set_config(app: AppHandle, config: Config) -> Result<(), String> {
 async fn chat(
     app: AppHandle,
     window: WebviewWindow,
-    messages: Vec<Message>,
+    mut messages: Vec<Message>,
     see_screen: bool,
     on_token: Channel<String>,
 ) -> Result<String, String> {
-    let config = get_config(app)?;
+    let config = get_config(app.clone())?;
     let images = if see_screen {
         // Keep our own window out of the capture.
         window.set_content_protected(true).map_err(|e| e.to_string())?;
@@ -54,15 +55,28 @@ async fn chat(
     } else {
         Vec::new()
     };
-    llm::stream_chat(&config, &messages, &images, |token| {
+    let turn = memory::recall(&app, &mut messages);
+    let reply = llm::stream_chat(&config, &messages, &images, |token| {
         let _ = on_token.send(token.to_string());
     })
-    .await
+    .await?;
+    memory::remember(&app, turn, &reply, &config);
+    Ok(reply)
 }
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_config, set_config, chat])
+        .manage(memory::State::default())
+        .invoke_handler(tauri::generate_handler![
+            get_config,
+            set_config,
+            chat,
+            memory::memory_history,
+            memory::memory_list,
+            memory::memory_delete,
+            memory::memory_delete_summary,
+            memory::memory_clear
+        ])
         .run(tauri::generate_context!())
         .expect("không khởi động được ứng dụng");
 }

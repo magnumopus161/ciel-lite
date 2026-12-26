@@ -9,6 +9,7 @@
 <body>
   <header data-tauri-drag-region>
     <span id="status" role="status" data-tauri-drag-region>Sẵn sàng</span>
+    <button id="memory-open" type="button">Trí nhớ</button>
     <button id="settings-open" type="button">Cài đặt</button>
     <button id="quit" type="button">Thoát</button>
   </header>
@@ -38,6 +39,18 @@
         <button type="submit">Lưu</button>
       </menu>
     </form>
+  </dialog>
+
+  <dialog id="memory" aria-labelledby="memory-title">
+    <h1 id="memory-title">Trí nhớ</h1>
+    <label>Tìm <input id="memory-search" type="search" autocomplete="off" /></label>
+    <p id="memory-note" role="status"></p>
+    <ul id="memory-list" aria-label="Những điều được ghi nhớ"></ul>
+    <button id="memory-more" type="button" hidden>Xem thêm</button>
+    <menu>
+      <button type="button" id="memory-clear">Xóa tất cả</button>
+      <button type="button" id="memory-close">Đóng</button>
+    </menu>
   </dialog>
 
   <script type="module" src="/src/main.ts"></script>

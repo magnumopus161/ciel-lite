@@ -1,6 +1,8 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createAvatar } from "./avatar";
+import { initMemory } from "./memory";
 import { loadAvatar, saveAvatar } from "./store";
 
 type Message = { role: "user" | "assistant"; content: string };
@@ -65,8 +67,32 @@ $("chat").addEventListener("submit", async (event) => {
     avatar.setTalking(false);
     send.disabled = false;
     input.focus();
+    if (historyStale) void restoreHistory();
   }
 });
+
+// The conversation as memory has it, after a restart or a deletion.
+let historyStale = false;
+async function restoreHistory() {
+  // A reply in progress owns the log; reload when it is done.
+  historyStale = send.disabled;
+  if (historyStale) return;
+  send.disabled = true;
+  try {
+    const saved = await invoke<Message[]>("memory_history");
+    history.length = 0;
+    history.push(...saved);
+    log.replaceChildren();
+    for (const message of saved) addLine(message.role, message.content);
+  } catch (error) {
+    addLine("error", String(error));
+  } finally {
+    send.disabled = false;
+  }
+}
+void listen<string>("memory-error", (event) => addLine("error", event.payload));
+initMemory(() => void restoreHistory());
+void restoreHistory();
 
 $("settings-open").addEventListener("click", async () => {
   const config = await invoke<Config>("get_config");

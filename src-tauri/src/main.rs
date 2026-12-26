@@ -8,6 +8,7 @@ mod persona;
 mod screen;
 mod stop;
 mod tools;
+mod translate;
 mod voice;
 mod window;
 
@@ -137,6 +138,7 @@ fn main() {
             chat,
             tools::resolve_tool,
             stop::stop_chat,
+            translate::translate,
             mcp::get_mcp_config,
             mcp::set_mcp_config,
             persona::get_personas,

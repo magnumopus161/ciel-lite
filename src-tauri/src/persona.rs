@@ -14,6 +14,8 @@ const MAX_PROMPT_CHARS: usize = 4000;
 pub struct Persona {
     pub name: String,
     pub prompt: String,
+    /// Language code the voice translates into; empty reads the reply as written.
+    pub speak_language: String,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -25,7 +27,7 @@ pub struct Personas {
 
 impl Default for Personas {
     fn default() -> Self {
-        let preset = |name: &str, prompt: &str| Persona { name: name.into(), prompt: prompt.into() };
+        let preset = |name: &str, prompt: &str| Persona { name: name.into(), prompt: prompt.into(), ..Default::default() };
         Personas {
             active: 0,
             list: vec![
@@ -104,7 +106,7 @@ mod tests {
     fn bad_input_is_tidied_into_something_usable() {
         let empty = Personas { active: 5, list: Vec::new() }.tidy();
         assert_eq!((empty.active, empty.list.len()), (0, 3));
-        let long = Persona { name: "  tên  ".into(), prompt: "a".repeat(MAX_PROMPT_CHARS + 10) };
+        let long = Persona { name: "  tên  ".into(), prompt: "a".repeat(MAX_PROMPT_CHARS + 10), ..Default::default() };
         let tidied = Personas { active: 99, list: vec![long; MAX_PRESETS + 1] }.tidy();
         assert_eq!((tidied.list.len(), tidied.active), (MAX_PRESETS, MAX_PRESETS - 1));
         assert_eq!(tidied.current().name, "tên");

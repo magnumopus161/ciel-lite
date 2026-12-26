@@ -112,6 +112,15 @@
       <label>Đang dùng <select id="persona-select"></select></label>
       <label>Tên <input id="persona-name" autocomplete="off" required /></label>
       <label>Tính cách, cách nói chuyện <textarea id="persona-prompt" rows="7" maxlength="4000"></textarea></label>
+      <label>Đọc thành tiếng bằng <select id="persona-language">
+        <option value="">Đúng thứ tiếng đang hiển thị</option>
+        <option value="vi">Tiếng Việt</option>
+        <option value="en">Tiếng Anh</option>
+        <option value="ja">Tiếng Nhật</option>
+        <option value="zh">Tiếng Trung</option>
+        <option value="ko">Tiếng Hàn</option>
+        <option value="fr">Tiếng Pháp</option>
+      </select><small>Khác tiếng thì mỗi câu được model dịch trước khi đọc (tốn thêm lượt gọi).</small></label>
       <p id="persona-note" role="alert"></p>
       <nav>
         <button type="button" id="persona-add" class="border small">Thêm</button>

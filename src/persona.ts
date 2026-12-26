@@ -1,7 +1,7 @@
 // The "Nhân vật" dialog: edit character presets and pick the one in use.
 import { invoke } from "@tauri-apps/api/core";
 
-export type Persona = { name: string; prompt: string };
+export type Persona = { name: string; prompt: string; speak_language: string };
 type Personas = { active: number; list: Persona[] };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -13,6 +13,7 @@ export function initPersona(onError: (message: string) => void, onChange: (activ
   const select = $<HTMLSelectElement>("persona-select");
   const name = $<HTMLInputElement>("persona-name");
   const prompt = $<HTMLTextAreaElement>("persona-prompt");
+  const language = $<HTMLSelectElement>("persona-language");
   const remove = $<HTMLButtonElement>("persona-delete");
   const note = $("persona-note");
   // Edited freely in the dialog; only "Lưu" writes it back.
@@ -21,7 +22,7 @@ export function initPersona(onError: (message: string) => void, onChange: (activ
   const current = () => draft.list[draft.active];
 
   function keepEdits() {
-    Object.assign(current(), { name: name.value, prompt: prompt.value });
+    Object.assign(current(), { name: name.value, prompt: prompt.value, speak_language: language.value });
   }
 
   function show() {
@@ -31,6 +32,7 @@ export function initPersona(onError: (message: string) => void, onChange: (activ
     select.value = String(draft.active);
     name.value = current().name;
     prompt.value = current().prompt;
+    language.value = current().speak_language;
     remove.disabled = draft.list.length < 2;
     note.textContent = "";
   }
@@ -45,7 +47,7 @@ export function initPersona(onError: (message: string) => void, onChange: (activ
   });
   $("persona-add").addEventListener("click", () => {
     keepEdits();
-    draft.list.push({ name: "Nhân vật mới", prompt: "" });
+    draft.list.push({ name: "Nhân vật mới", prompt: "", speak_language: "" });
     draft.active = draft.list.length - 1;
     show();
     name.select();

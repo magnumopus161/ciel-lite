@@ -31,7 +31,12 @@ const settings = $<HTMLFormElement>("settings-form");
 const tabs = initTabs(settings);
 const avatar = createAvatar($<HTMLCanvasElement>("stage"));
 const history: Message[] = [];
-const voice = initVoice(avatar, (message) => addLine("error", message));
+let speakLanguage = "";
+const voice = initVoice(
+  avatar,
+  (message) => addLine("error", message),
+  () => speakLanguage,
+);
 const tools = createTools(status, () => avatar.setTalking(false));
 
 function addLine(kind: "user" | "assistant" | "error", text: string) {
@@ -181,7 +186,7 @@ async function restoreHistory() {
 }
 initPersona(
   (message) => addLine("error", message),
-  () => {},
+  (persona) => (speakLanguage = persona.speak_language),
 );
 void listen<string>("memory-error", (event) => addLine("error", event.payload));
 initMemory(() => void restoreHistory());

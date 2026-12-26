@@ -18,8 +18,12 @@ export function createTools(status: HTMLElement, onWait: () => void) {
   const deny = $<HTMLButtonElement>("tool-deny");
   const picker = $<HTMLInputElement>("tool-file");
   let pending: ToolRequest | undefined;
+  let onDenied: (() => void) | undefined;
+  let generation = 0;
 
   function hide() {
+    generation++;
+    onDenied = undefined;
     pending = undefined;
     card.hidden = true;
   }
@@ -27,7 +31,9 @@ export function createTools(status: HTMLElement, onWait: () => void) {
   async function resolve(approved: boolean, file?: { name: string; content: string }) {
     if (!pending) return;
     const { id } = pending;
-    hide();
+    pending = undefined;
+    card.hidden = true;
+    if (!approved) onDenied?.();
     status.textContent = "Replying";
     try {
       await invoke("resolve_tool", { id, approved, file });
@@ -50,7 +56,9 @@ export function createTools(status: HTMLElement, onWait: () => void) {
     problem.textContent = "";
     approve.textContent = action;
     approve.disabled = true;
-    setTimeout(() => (approve.disabled = false), APPROVE_DELAY_MS);
+    setTimeout(() => {
+      if (pending === request) approve.disabled = false;
+    }, APPROVE_DELAY_MS);
     card.hidden = false;
     status.textContent = "Waiting for your approval";
     onWait();
@@ -83,9 +91,13 @@ export function createTools(status: HTMLElement, onWait: () => void) {
   return {
     hide,
     enabled: () => toggle.checked,
-    channel() {
+    channel(denied?: () => void) {
+      const ticket = ++generation;
+      onDenied = denied;
       const channel = new Channel<ToolRequest>();
-      channel.onmessage = show;
+      channel.onmessage = request => {
+        if (ticket === generation) show(request);
+      };
       return channel;
     },
   };

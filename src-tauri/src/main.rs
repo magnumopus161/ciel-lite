@@ -84,6 +84,7 @@ async fn chat(
     use_tools: bool,
     // Sent by screen observation, not typed: keep it out of memory and give it no tools.
     automatic: bool,
+    planner: Option<bool>,
     gate: State<'_, tools::Gate>,
     on_tool: Channel<tools::Request>,
     on_token: Channel<String>,
@@ -93,7 +94,12 @@ async fn chat(
     // Armed first, so a press during the screen capture still counts.
     let mut stop = stopper.arm();
     let mut config = load_config(&app)?;
-    config.persona = persona::active(&app).prompt;
+    let planner = planner.unwrap_or(false);
+    config.persona = if planner {
+        "Follow the requested JSON format exactly. No commentary.".into()
+    } else {
+        persona::active(&app).prompt
+    };
     let mut images = if see_screen {
         // Keep our own window out of the capture.
         window.set_content_protected(true).map_err(|e| e.to_string())?;
@@ -107,7 +113,7 @@ async fn chat(
     } else {
         Vec::new()
     };
-    let turn = (!automatic).then(|| memory::recall(&app, chat_id, &mut messages));
+    let turn = (!automatic && !planner).then(|| memory::recall(&app, chat_id, &mut messages));
     // After `recall`, so the note is not remembered as something the user said.
     if let (Some(still), Some(last)) = (camera, messages.last_mut()) {
         images.push(camera_still(still)?);
@@ -155,6 +161,9 @@ async fn chat(
         // Summaries are written in a neutral voice.
         config.persona.clear();
         memory::remember(&app, turn, &mood::strip(&reply), &config);
+    }
+    if planner {
+        return Ok(mood::strip(reply.rsplit("</think>").next().unwrap_or_default()).trim().to_string());
     }
     Ok(reply)
 }

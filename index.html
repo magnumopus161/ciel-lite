@@ -6,12 +6,12 @@
   <title>ciel-lite</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
-<body class="dark">
-  <header data-tauri-drag-region class="bar">
+<body>
+  <header data-tauri-drag-region>
     <span id="status" role="status" data-tauri-drag-region>Sẵn sàng</span>
-    <button id="memory-open" type="button" class="circle transparent small" title="Trí nhớ" aria-label="Trí nhớ"><i aria-hidden="true">psychology</i></button>
-    <button id="settings-open" type="button" class="circle transparent small" title="Cài đặt" aria-label="Cài đặt"><i aria-hidden="true">settings</i></button>
-    <button id="quit" type="button" class="circle transparent small" title="Thoát" aria-label="Thoát"><i aria-hidden="true">close</i></button>
+    <button id="memory-open" type="button" class="icon quiet" title="Trí nhớ" aria-label="Trí nhớ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.1 5.4L20 10.5l-5.9 2.1L12 18l-2.1-5.4L4 10.5l5.9-2.1z"/><path d="M19 16v5M16.500 18.500h5"/></svg></button>
+    <button id="settings-open" type="button" class="icon quiet" title="Cài đặt" aria-label="Cài đặt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+    <button id="quit" type="button" class="icon quiet" title="Thoát" aria-label="Thoát"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </header>
 
   <main>
@@ -22,25 +22,25 @@
       <pre id="tool-detail"></pre>
       <p id="tool-problem" role="alert"></p>
       <input id="tool-file" type="file" hidden />
-      <nav class="right-align">
-        <button type="button" id="tool-deny" class="border small">Từ chối</button>
-        <button type="button" id="tool-approve" class="small"></button>
-      </nav>
-    </section>
-    <form id="chat" class="bar">
-      <div class="toggles">
-        <label class="toggle" title="Cho xem màn hình"><input id="see-screen" type="checkbox" /><i aria-hidden="true">visibility</i><span>Màn hình</span></label>
-        <label class="toggle" title="Cho dùng công cụ"><input id="use-tools" type="checkbox" /><i aria-hidden="true">build</i><span>Công cụ</span></label>
-        <label class="toggle" title="Tự quan sát màn hình"><input id="observe" type="checkbox" /><i aria-hidden="true">radar</i><span>Quan sát</span></label>
-        <label class="toggle" title="Kéo thanh trên cùng rồi thả gần mép trên một cửa sổ"><input id="perch" type="checkbox" /><i aria-hidden="true">picture_in_picture</i><span>Bám</span></label>
+      <div class="actions">
+        <button type="button" id="tool-deny" class="border">Từ chối</button>
+        <button type="button" id="tool-approve"></button>
       </div>
-      <p class="states">Quan sát: <span id="observe-state" role="status">Đang tắt</span> · Bám: <span id="perch-state" role="status"></span></p>
+    </section>
+    <form id="chat">
       <div class="row">
         <label class="sr-only" for="message">Tin nhắn</label>
         <input id="message" autocomplete="off" placeholder="Nói gì đó…" />
-        <button id="talk" type="button" class="border small" hidden>Giữ để nói</button>
-        <button id="send" type="submit" class="circle" title="Gửi" aria-label="Gửi"><i aria-hidden="true">send</i></button>
+        <button id="talk" type="button" class="quiet" title="Giữ để nói" hidden>Giữ để nói</button>
+        <button id="send" type="submit" class="icon" title="Gửi" aria-label="Gửi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
       </div>
+      <div class="toggles">
+        <label class="toggle" title="Cho xem màn hình"><input id="see-screen" type="checkbox" /><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Màn hình</span></label>
+        <label class="toggle" title="Cho dùng công cụ"><input id="use-tools" type="checkbox" /><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.500 6.500a4 4 0 0 0-5 5L4 17v3h3l5.500-5.500a4 4 0 0 0 5-5L15 12l-3-3z"/></svg><span>Công cụ</span></label>
+        <label class="toggle" title="Tự quan sát màn hình"><input id="observe" type="checkbox" /><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/></svg><span>Quan sát</span></label>
+        <label class="toggle" title="Kéo thanh trên cùng rồi thả gần mép trên một cửa sổ"><input id="perch" type="checkbox" /><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="10" width="18" height="10" rx="2"/><path d="M12 3v7M8.500 6.500L12 10l3.500-3.500"/></svg><span>Bám</span></label>
+      </div>
+      <p class="states">Quan sát: <span id="observe-state" role="status">Đang tắt</span> · Bám: <span id="perch-state" role="status"></span></p>
     </form>
   </main>
 
@@ -61,7 +61,7 @@
       </div>
       <div role="tabpanel" id="panel-tts" aria-labelledby="tab-tts">
         <label class="check"><input name="tts_enabled" type="checkbox" /> Đọc câu trả lời</label>
-        <button type="button" id="tts-gemini" class="border small">Điền sẵn Gemini (cloud)</button>
+        <button type="button" id="tts-gemini" class="border">Điền sẵn Gemini (cloud)</button>
         <label>Địa chỉ API đọc (trống: giọng có sẵn của máy) <input name="tts_url" type="url" /></label>
         <label>Model đọc <input name="tts_model" placeholder="tts-1" /></label>
         <label>Giọng <input name="tts_voice" placeholder="alloy" /></label>
@@ -70,7 +70,7 @@
       </div>
       <div role="tabpanel" id="panel-stt" aria-labelledby="tab-stt">
         <label class="check"><input name="stt_enabled" type="checkbox" /> Nhấn giữ để nói</label>
-        <button type="button" id="stt-gemini" class="border small">Điền sẵn Gemini (cloud)</button>
+        <button type="button" id="stt-gemini" class="border">Điền sẵn Gemini (cloud)</button>
         <label>Địa chỉ API nhận giọng <input name="stt_url" type="url" placeholder="http://127.0.0.1:8081/v1" /></label>
         <label>Model nhận giọng <input name="stt_model" placeholder="whisper-1" /></label>
         <label>Ngôn ngữ nói <input name="stt_language" placeholder="vi" /></label>
@@ -81,10 +81,10 @@
         <label>Avatar (.vrm) <input id="vrm-file" type="file" accept=".vrm" /></label>
       </div>
       <p id="settings-error" role="alert"></p>
-      <nav class="right-align">
+      <div class="actions">
         <button type="button" id="settings-cancel" class="border">Hủy</button>
         <button type="submit">Lưu</button>
-      </nav>
+      </div>
     </form>
   </dialog>
 
@@ -93,11 +93,11 @@
     <label>Tìm <input id="memory-search" type="search" autocomplete="off" /></label>
     <p id="memory-note" role="status"></p>
     <ul id="memory-list" aria-label="Những điều được ghi nhớ"></ul>
-    <button id="memory-more" type="button" class="border small" hidden>Xem thêm</button>
-    <nav class="right-align">
+    <button id="memory-more" type="button" class="border" hidden>Xem thêm</button>
+    <div class="actions">
       <button type="button" id="memory-clear" class="border">Xóa tất cả</button>
       <button type="button" id="memory-close">Đóng</button>
-    </nav>
+    </div>
   </dialog>
 
   <script type="module" src="/src/main.ts"></script>

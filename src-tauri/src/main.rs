@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod llm;
+mod mcp;
 mod memory;
 mod observe;
 mod persona;
@@ -13,7 +14,7 @@ mod window;
 use std::{fs, path::PathBuf};
 
 use llm::{Config, Message};
-use tauri::{ipc::Channel, AppHandle, Manager, State, WebviewWindow};
+use tauri::{ipc::Channel, AppHandle, Emitter, Manager, State, WebviewWindow};
 
 fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
@@ -53,6 +54,7 @@ async fn chat(
     on_tool: Channel<tools::Request>,
     on_token: Channel<String>,
     stopper: State<'_, stop::Stopper>,
+    servers: State<'_, mcp::Mcp>,
 ) -> Result<String, String> {
     // Armed first, so a press during the screen capture still counts.
     let mut stop = stopper.arm();
@@ -72,13 +74,29 @@ async fn chat(
         Vec::new()
     };
     let turn = (!automatic).then(|| memory::recall(&app, chat_id, &mut messages));
+    let use_tools = use_tools && !automatic;
+    // MCP servers start only once tools are switched on.
+    let offered = if use_tools {
+        let (servers, source) = (servers.inner().clone(), mcp::read_source(&app)?);
+        let (offered, problems) = tauri::async_runtime::spawn_blocking(move || servers.load(&source))
+            .await
+            .map_err(|e| e.to_string())?;
+        for problem in problems {
+            let _ = app.emit("mcp-error", problem);
+        }
+        offered
+    } else {
+        Vec::new()
+    };
     let partial = std::sync::Mutex::new(String::new());
     let talk = tools::converse(
         &config,
         &messages,
         &images,
-        use_tools && !automatic,
+        use_tools,
         &gate,
+        &servers,
+        offered,
         |request| {
             let _ = on_tool.send(request);
         },
@@ -106,6 +124,7 @@ fn main() {
     tauri::Builder::default()
         .manage(tools::Gate::default())
         .manage(stop::Stopper::default())
+        .manage(mcp::Mcp::default())
         .manage(memory::State::default())
         .setup(|app| {
             window::start(app);
@@ -118,6 +137,8 @@ fn main() {
             chat,
             tools::resolve_tool,
             stop::stop_chat,
+            mcp::get_mcp_config,
+            mcp::set_mcp_config,
             persona::get_personas,
             persona::set_personas,
             voice::get_voice_config,

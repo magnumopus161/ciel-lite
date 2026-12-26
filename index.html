@@ -12,6 +12,7 @@
     <button id="persona-open" type="button" class="circle transparent small" title="Nhân vật" aria-label="Nhân vật"><i aria-hidden="true">face</i></button>
     <button id="chats-open" type="button" class="circle transparent small" title="Cuộc trò chuyện" aria-label="Cuộc trò chuyện"><i aria-hidden="true">forum</i></button>
     <button id="memory-open" type="button" class="circle transparent small" title="Trí nhớ" aria-label="Trí nhớ"><i aria-hidden="true">psychology</i></button>
+    <button id="mcp-open" type="button" class="circle transparent small" title="Máy chủ MCP" aria-label="Máy chủ MCP"><i aria-hidden="true">extension</i></button>
     <button id="settings-open" type="button" class="circle transparent small" title="Cài đặt" aria-label="Cài đặt"><i aria-hidden="true">settings</i></button>
     <button id="quit" type="button" class="circle transparent small" title="Thoát" aria-label="Thoát"><i aria-hidden="true">close</i></button>
   </header>
@@ -130,6 +131,17 @@
     <ul id="chats-list" aria-label="Các cuộc trò chuyện đã lưu"></ul>
     <nav class="right-align">
       <button type="button" id="chats-close">Đóng</button>
+    </nav>
+  </dialog>
+
+  <dialog id="mcp" aria-labelledby="mcp-title">
+    <h1 id="mcp-title">Máy chủ MCP</h1>
+    <p>Mỗi máy chủ là một chương trình chạy trên máy bạn với quyền của bạn: chỉ thêm thứ bạn tin. Bật “Công cụ” để trợ lý dùng; lần gọi nào cũng hỏi bạn trước.</p>
+    <label>mcp.json <textarea id="mcp-source" rows="12" spellcheck="false" placeholder='{"mcpServers": {"ten": {"command": "npx", "args": ["-y", "goi-mcp"]}}}'></textarea></label>
+    <p id="mcp-note" role="status"></p>
+    <nav class="right-align">
+      <button type="button" id="mcp-close" class="border">Đóng</button>
+      <button type="button" id="mcp-save">Lưu và khởi động</button>
     </nav>
   </dialog>
 

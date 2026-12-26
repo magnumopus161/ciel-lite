@@ -1,7 +1,7 @@
 // Approval card for tool calls the backend is holding. Only these buttons can approve one.
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-type ToolRequest = { id: number; kind: "open_url" | "read_file"; detail: string };
+type ToolRequest = { id: number; kind: "open_url" | "read_file" | "mcp"; detail: string };
 
 const MAX_FILE_BYTES = 100_000; // same limit as tools.rs
 const APPROVE_DELAY_MS = 600; // the card appears on its own, so ignore a click already under way
@@ -40,11 +40,15 @@ export function createTools(status: HTMLElement, onWait: () => void) {
     pending = request;
     // Tools were switched off while the model was still answering.
     if (!toggle.checked) return void resolve(false);
-    const isFile = request.kind === "read_file";
-    title.textContent = isFile ? "Trợ lý muốn đọc một tệp" : "Trợ lý muốn mở trang web";
+    const [heading, action] = {
+      read_file: ["Trợ lý muốn đọc một tệp", "Chọn tệp và gửi"],
+      open_url: ["Trợ lý muốn mở trang web", "Mở trang này"],
+      mcp: ["Trợ lý muốn dùng công cụ MCP", "Cho chạy"],
+    }[request.kind];
+    title.textContent = heading;
     detail.textContent = request.detail;
     problem.textContent = "";
-    approve.textContent = isFile ? "Chọn tệp và gửi" : "Mở trang này";
+    approve.textContent = action;
     approve.disabled = true;
     setTimeout(() => (approve.disabled = false), APPROVE_DELAY_MS);
     card.hidden = false;

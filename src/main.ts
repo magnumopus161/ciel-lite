@@ -9,6 +9,7 @@ import { initVoice } from "./voice";
 import { createTools } from "./tools";
 import { initTabs } from "./tabs";
 import { initPersona } from "./persona";
+import { initMcp } from "./mcp";
 import "./features.css";
 import { currentChat, initChats } from "./chats";
 import { initHandsFree } from "./handsfree";
@@ -184,6 +185,7 @@ initPersona(
 );
 void listen<string>("memory-error", (event) => addLine("error", event.payload));
 initMemory(() => void restoreHistory());
+initMcp((message) => addLine("error", message));
 initChats({ busy: () => send.disabled, reload: () => void restoreHistory() });
 void restoreHistory();
 

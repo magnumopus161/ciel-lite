@@ -57,6 +57,7 @@
         <label>Địa chỉ API <input name="base_url" type="url" required /></label>
         <label>Model <input name="model" /></label>
         <label>API key <input name="api_key" type="password" autocomplete="off" /></label>
+        <label class="check" id="api_key_clear" hidden><input name="api_key_clear" type="checkbox" /> Xóa key đã lưu</label>
       </div>
       <div role="tabpanel" id="panel-tts" aria-labelledby="tab-tts">
         <label class="check"><input name="tts_enabled" type="checkbox" /> Đọc câu trả lời</label>
@@ -65,6 +66,7 @@
         <label>Model đọc <input name="tts_model" placeholder="tts-1" /></label>
         <label>Giọng <input name="tts_voice" placeholder="alloy" /></label>
         <label>API key đọc (Gemini: trống thì dùng key ở tab Model) <input name="tts_key" type="password" autocomplete="off" /></label>
+        <label class="check" id="tts_key_clear" hidden><input name="tts_key_clear" type="checkbox" /> Xóa key đã lưu</label>
       </div>
       <div role="tabpanel" id="panel-stt" aria-labelledby="tab-stt">
         <label class="check"><input name="stt_enabled" type="checkbox" /> Nhấn giữ để nói</label>
@@ -73,10 +75,12 @@
         <label>Model nhận giọng <input name="stt_model" placeholder="whisper-1" /></label>
         <label>Ngôn ngữ nói <input name="stt_language" placeholder="vi" /></label>
         <label>API key nhận giọng (Gemini: trống thì dùng key ở tab Model) <input name="stt_key" type="password" autocomplete="off" /></label>
+        <label class="check" id="stt_key_clear" hidden><input name="stt_key_clear" type="checkbox" /> Xóa key đã lưu</label>
       </div>
       <div role="tabpanel" id="panel-avatar" aria-labelledby="tab-avatar">
         <label>Avatar (.vrm) <input id="vrm-file" type="file" accept=".vrm" /></label>
       </div>
+      <p id="settings-error" role="alert"></p>
       <nav class="right-align">
         <button type="button" id="settings-cancel" class="border">Hủy</button>
         <button type="submit">Lưu</button>

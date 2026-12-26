@@ -1,6 +1,7 @@
 // Text-to-speech with lip-sync, and push-to-talk speech-to-text.
 import { invoke } from "@tauri-apps/api/core";
 import { encodeWav, mouthLevel, speakableText, takeSentences } from "./audio";
+import { clearedKeys, showKey } from "./keys";
 
 type VoiceConfig = {
   tts_enabled: boolean;
@@ -13,6 +14,8 @@ type VoiceConfig = {
   stt_model: string;
   stt_key: string;
   stt_language: string;
+  tts_key_set: boolean;
+  stt_key_set: boolean;
 };
 type Mouth = { setMouth(source: (() => number) | null): void };
 
@@ -237,6 +240,12 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
       for (const [name, value] of Object.entries(values)) field(name).value = value;
     });
   }
+  // A preset for another server drops that server's key, visibly, before saving.
+  for (const kind of ["tts", "stt"]) {
+    $(`${kind}-gemini`).addEventListener("click", () => {
+      if (!field(`${kind}_url`).value.startsWith(gemini)) field(`${kind}_key_clear`).checked = true;
+    });
+  }
   preset("tts-gemini", { tts_url: gemini, tts_model: "gemini-3.8-flash-lite-tts", tts_voice: "Kore", tts_key: "" });
   preset("stt-gemini", { stt_url: gemini, stt_model: "gemini-3.1-flash-lite", stt_key: "" });
   $("tts-gemini").addEventListener("click", () => (field("tts_enabled").checked = true));
@@ -244,21 +253,26 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
 
   $("settings-open").addEventListener("click", () => {
     load().then(() => {
-      for (const [name, value] of Object.entries(config!)) {
+      const { tts_key_set, stt_key_set, ...shown } = config!;
+      for (const [name, value] of Object.entries(shown)) {
         if (typeof value === "boolean") field(name).checked = value;
         else field(name).value = value;
       }
+      showKey(form, "tts_key", tts_key_set);
+      showKey(form, "stt_key", stt_key_set);
     }, report);
   });
   form.addEventListener("submit", () => {
     if (!config) return; // never loaded: do not overwrite the file with blank fields
+    const { tts_key_set, stt_key_set, ...shown } = config;
     const next = Object.fromEntries(
-      Object.entries(config).map(([name, value]) => [
+      Object.entries(shown).map(([name, value]) => [
         name,
         typeof value === "boolean" ? field(name).checked : field(name).value,
       ]),
     ) as VoiceConfig;
-    invoke("set_voice_config", { config: next }).then(() => apply(next), report);
+    const clear = clearedKeys(form, ["tts_key", "stt_key"]);
+    invoke("set_voice_config", { config: next, clear }).then(load).catch(report);
   });
 
   idle();

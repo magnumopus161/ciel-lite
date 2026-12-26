@@ -8,6 +8,7 @@ import { loadAvatar, saveAvatar } from "./store";
 import { initVoice } from "./voice";
 import { createTools } from "./tools";
 import { initTabs } from "./tabs";
+import { clearedKeys, showKey } from "./keys";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Config = { base_url: string; model: string; api_key: string };
@@ -110,10 +111,12 @@ initMemory(() => void restoreHistory());
 void restoreHistory();
 
 $("settings-open").addEventListener("click", async () => {
-  const config = await invoke<Config>("get_config");
+  const { api_key_set, ...config } = await invoke<Omit<Config, "api_key"> & { api_key_set: boolean }>("get_config");
   for (const [name, value] of Object.entries(config)) {
     (settings.elements.namedItem(name) as HTMLInputElement).value = value;
   }
+  showKey(settings, "api_key", api_key_set);
+  $("settings-error").textContent = "";
   tabs.first();
   dialog.showModal();
 });
@@ -127,10 +130,10 @@ settings.addEventListener("submit", async (event) => {
     api_key: String(form.get("api_key")),
   };
   try {
-    await invoke("set_config", { config });
+    await invoke("set_config", { config, clear: clearedKeys(settings, ["api_key"]) });
     dialog.close();
   } catch (error) {
-    addLine("error", String(error));
+    $("settings-error").textContent = String(error);
   }
 });
 

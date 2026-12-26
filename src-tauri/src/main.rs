@@ -1,9 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod desktop;
 mod llm;
 mod memory;
 mod observe;
 mod screen;
+mod secret;
 mod tools;
 mod voice;
 mod window;
@@ -19,22 +21,38 @@ fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join("config.json"))
 }
 
-#[tauri::command]
-fn get_config(app: AppHandle) -> Result<Config, String> {
-    match fs::read_to_string(config_path(&app)?) {
+/// config.json as written, with the key still encrypted.
+fn stored_config(app: &AppHandle) -> Result<Config, String> {
+    match fs::read_to_string(config_path(app)?) {
         Ok(text) => serde_json::from_str(&text).map_err(|e| format!("config.json hỏng: {e}")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
         Err(e) => Err(e.to_string()),
     }
 }
 
+/// The settings with a usable key, for Rust only.
+fn load_config(app: &AppHandle) -> Result<Config, String> {
+    let mut config = stored_config(app)?;
+    config.api_key = secret::reveal(&config.api_key)?;
+    Ok(config)
+}
+
+/// What the WebView sees: whether there is a key, never the key.
 #[tauri::command]
-fn set_config(app: AppHandle, config: Config) -> Result<(), String> {
-    let path = config_path(&app)?;
-    let temp = path.with_extension("tmp");
-    let text = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    fs::write(&temp, text).map_err(|e| e.to_string())?;
-    fs::rename(&temp, &path).map_err(|e| e.to_string())
+fn get_config(app: AppHandle) -> Result<serde_json::Value, String> {
+    let mut config = stored_config(&app)?;
+    let has_key = !std::mem::take(&mut config.api_key).is_empty();
+    let mut view = serde_json::to_value(config).map_err(|e| e.to_string())?;
+    view["api_key_set"] = has_key.into();
+    Ok(view)
+}
+
+#[tauri::command]
+fn set_config(app: AppHandle, mut config: Config, clear: Vec<String>) -> Result<(), String> {
+    let old = stored_config(&app)?;
+    let clear = clear.iter().any(|name| name == "api_key");
+    config.api_key = secret::update(&config.api_key, &old.api_key, clear, &old.base_url, &config.base_url)?;
+    secret::write_json(&config_path(&app)?, &config)
 }
 
 #[tauri::command]
@@ -50,7 +68,7 @@ async fn chat(
     on_tool: Channel<tools::Request>,
     on_token: Channel<String>,
 ) -> Result<String, String> {
-    let config = get_config(app.clone())?;
+    let config = load_config(&app)?;
     let images = if see_screen {
         // Keep our own window out of the capture.
         window.set_content_protected(true).map_err(|e| e.to_string())?;
@@ -93,6 +111,12 @@ fn main() {
         .setup(|app| {
             window::start(app);
             observe::start(app);
+            // A failure leaves the old file as it was, and it still works.
+            if let Ok(path) = config_path(app.handle()) {
+                let _ = secret::migrate(&path, &["api_key"]);
+                let _ = secret::migrate(&path.with_file_name("voice.json"), &["tts_key", "stt_key"]);
+            }
+            desktop::start(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -135,7 +135,8 @@ pub fn start(app: &mut App) {
                 next = Instant::now();
                 continue;
             }
-            if Instant::now() < next {
+            // Nobody to talk to while hidden in the tray.
+            if Instant::now() < next || !window.is_visible().unwrap_or(true) {
                 continue;
             }
             next = Instant::now() + INTERVAL;

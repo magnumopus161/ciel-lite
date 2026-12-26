@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{ipc, AppHandle};
 
+use crate::secret;
+
 /// OpenAI's limit for one speech request.
 const MAX_SPEECH_CHARS: usize = 4096;
 /// OpenAI's limit for one upload; a minute of 16 kHz WAV is about 2 MB.
@@ -45,22 +47,43 @@ fn voice_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(crate::config_path(app)?.with_file_name("voice.json"))
 }
 
-#[tauri::command]
-pub fn get_voice_config(app: AppHandle) -> Result<VoiceConfig, String> {
-    match fs::read_to_string(voice_path(&app)?) {
+/// voice.json as written, with the keys still encrypted.
+fn stored_voice_config(app: &AppHandle) -> Result<VoiceConfig, String> {
+    match fs::read_to_string(voice_path(app)?) {
         Ok(text) => serde_json::from_str(&text).map_err(|e| format!("voice.json hỏng: {e}")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(VoiceConfig::default()),
         Err(e) => Err(e.to_string()),
     }
 }
 
+fn load_voice_config(app: &AppHandle) -> Result<VoiceConfig, String> {
+    let mut config = stored_voice_config(app)?;
+    config.tts_key = secret::reveal(&config.tts_key)?;
+    config.stt_key = secret::reveal(&config.stt_key)?;
+    Ok(config)
+}
+
+/// What the WebView sees: whether there are keys, never the keys.
 #[tauri::command]
-pub fn set_voice_config(app: AppHandle, config: VoiceConfig) -> Result<(), String> {
-    let path = voice_path(&app)?;
-    let temp = path.with_extension("voice-tmp");
-    let text = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    fs::write(&temp, text).map_err(|e| e.to_string())?;
-    fs::rename(&temp, &path).map_err(|e| e.to_string())
+pub fn get_voice_config(app: AppHandle) -> Result<Value, String> {
+    let mut config = stored_voice_config(&app)?;
+    let tts = !std::mem::take(&mut config.tts_key).is_empty();
+    let stt = !std::mem::take(&mut config.stt_key).is_empty();
+    let mut view = serde_json::to_value(config).map_err(|e| e.to_string())?;
+    view["tts_key_set"] = tts.into();
+    view["stt_key_set"] = stt.into();
+    Ok(view)
+}
+
+#[tauri::command]
+pub fn set_voice_config(app: AppHandle, mut config: VoiceConfig, clear: Vec<String>) -> Result<(), String> {
+    let old = stored_voice_config(&app)?;
+    let clear = |name: &str| clear.iter().any(|c| c == name);
+    config.tts_key = secret::update(&config.tts_key, &old.tts_key, clear("tts_key"), &old.tts_url, &config.tts_url)
+        .map_err(|e| format!("Key đọc: {e}"))?;
+    config.stt_key = secret::update(&config.stt_key, &old.stt_key, clear("stt_key"), &old.stt_url, &config.stt_url)
+        .map_err(|e| format!("Key nhận giọng: {e}"))?;
+    secret::write_json(&voice_path(&app)?, &config)
 }
 
 fn client() -> Result<Client, String> {
@@ -205,7 +228,7 @@ async fn recognize(config: &VoiceConfig, wav: Vec<u8>) -> Result<String, String>
 /// Audio for `text` from the configured endpoint; the WebView plays and lip-syncs it.
 #[tauri::command]
 pub async fn speak(app: AppHandle, text: String) -> Result<ipc::Response, String> {
-    let config = with_chat_key(get_voice_config(app.clone())?, &crate::get_config(app)?);
+    let config = with_chat_key(load_voice_config(&app)?, &crate::load_config(&app)?);
     Ok(ipc::Response::new(synthesize(&config, &text).await?))
 }
 
@@ -216,7 +239,7 @@ pub async fn transcribe(app: AppHandle, request: ipc::Request<'_>) -> Result<Str
         return Err("thiếu dữ liệu âm thanh".into());
     };
     let wav = wav.clone();
-    let config = with_chat_key(get_voice_config(app.clone())?, &crate::get_config(app)?);
+    let config = with_chat_key(load_voice_config(&app)?, &crate::load_config(&app)?);
     if !config.stt_enabled {
         return Err("STT đang tắt".into());
     }

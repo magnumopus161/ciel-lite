@@ -371,7 +371,7 @@ async fn summarize(app: &AppHandle, config: &Config) -> Result<(), String> {
 #[tauri::command]
 pub fn memory_history(app: AppHandle) -> Result<Vec<Message>, String> {
     let history = with_store(&app, |store| store.db.history(10))?;
-    if let Ok(config) = crate::get_config(app.clone()) {
+    if let Ok(config) = crate::load_config(&app) {
         summarize_later(app, config);
     }
     Ok(history)

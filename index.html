@@ -6,12 +6,12 @@
   <title>ciel-lite</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
-<body>
-  <header data-tauri-drag-region>
+<body class="dark">
+  <header data-tauri-drag-region class="bar">
     <span id="status" role="status" data-tauri-drag-region>Sẵn sàng</span>
-    <button id="memory-open" type="button">Trí nhớ</button>
-    <button id="settings-open" type="button">Cài đặt</button>
-    <button id="quit" type="button">Thoát</button>
+    <button id="memory-open" type="button" class="circle transparent small" title="Trí nhớ" aria-label="Trí nhớ"><i aria-hidden="true">psychology</i></button>
+    <button id="settings-open" type="button" class="circle transparent small" title="Cài đặt" aria-label="Cài đặt"><i aria-hidden="true">settings</i></button>
+    <button id="quit" type="button" class="circle transparent small" title="Thoát" aria-label="Thoát"><i aria-hidden="true">close</i></button>
   </header>
 
   <main>
@@ -22,25 +22,24 @@
       <pre id="tool-detail"></pre>
       <p id="tool-problem" role="alert"></p>
       <input id="tool-file" type="file" hidden />
-      <menu>
-        <button type="button" id="tool-deny">Từ chối</button>
-        <button type="button" id="tool-approve"></button>
-      </menu>
+      <nav class="right-align">
+        <button type="button" id="tool-deny" class="border small">Từ chối</button>
+        <button type="button" id="tool-approve" class="small"></button>
+      </nav>
     </section>
-    <form id="chat">
-      <label class="check"><input id="see-screen" type="checkbox" /> Cho xem màn hình</label>
-      <label class="check"><input id="use-tools" type="checkbox" /> Cho dùng công cụ</label>
-      <div class="companion">
-        <label><input id="observe" type="checkbox" /> Tự quan sát màn hình</label>
-        <span id="observe-state" role="status">Đang tắt</span>
-        <label title="Kéo thanh trên cùng rồi thả gần mép trên một cửa sổ"><input id="perch" type="checkbox" /> Bám cửa sổ</label>
-        <span id="perch-state" role="status"></span>
+    <form id="chat" class="bar">
+      <div class="toggles">
+        <label class="toggle" title="Cho xem màn hình"><input id="see-screen" type="checkbox" /><i aria-hidden="true">visibility</i><span>Màn hình</span></label>
+        <label class="toggle" title="Cho dùng công cụ"><input id="use-tools" type="checkbox" /><i aria-hidden="true">build</i><span>Công cụ</span></label>
+        <label class="toggle" title="Tự quan sát màn hình"><input id="observe" type="checkbox" /><i aria-hidden="true">radar</i><span>Quan sát</span></label>
+        <label class="toggle" title="Kéo thanh trên cùng rồi thả gần mép trên một cửa sổ"><input id="perch" type="checkbox" /><i aria-hidden="true">picture_in_picture</i><span>Bám</span></label>
       </div>
+      <p class="states">Quan sát: <span id="observe-state" role="status">Đang tắt</span> · Bám: <span id="perch-state" role="status"></span></p>
       <div class="row">
         <label class="sr-only" for="message">Tin nhắn</label>
         <input id="message" autocomplete="off" placeholder="Nói gì đó…" />
-        <button id="talk" type="button" hidden>Giữ để nói</button>
-        <button id="send" type="submit">Gửi</button>
+        <button id="talk" type="button" class="border small" hidden>Giữ để nói</button>
+        <button id="send" type="submit" class="circle" title="Gửi" aria-label="Gửi"><i aria-hidden="true">send</i></button>
       </div>
     </form>
   </main>
@@ -65,10 +64,10 @@
         <label>Ngôn ngữ nói <input name="stt_language" placeholder="vi" /></label>
         <label>API key nhận giọng <input name="stt_key" type="password" autocomplete="off" /></label>
       </details>
-      <menu>
-        <button type="button" id="settings-cancel">Hủy</button>
+      <nav class="right-align">
+        <button type="button" id="settings-cancel" class="border">Hủy</button>
         <button type="submit">Lưu</button>
-      </menu>
+      </nav>
     </form>
   </dialog>
 
@@ -77,11 +76,11 @@
     <label>Tìm <input id="memory-search" type="search" autocomplete="off" /></label>
     <p id="memory-note" role="status"></p>
     <ul id="memory-list" aria-label="Những điều được ghi nhớ"></ul>
-    <button id="memory-more" type="button" hidden>Xem thêm</button>
-    <menu>
-      <button type="button" id="memory-clear">Xóa tất cả</button>
+    <button id="memory-more" type="button" class="border small" hidden>Xem thêm</button>
+    <nav class="right-align">
+      <button type="button" id="memory-clear" class="border">Xóa tất cả</button>
       <button type="button" id="memory-close">Đóng</button>
-    </menu>
+    </nav>
   </dialog>
 
   <script type="module" src="/src/main.ts"></script>

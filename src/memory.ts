@@ -44,6 +44,7 @@ export function initMemory(onChanged: () => void) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = "Xóa";
+    button.className = "border small";
     button.setAttribute("aria-label", `Xóa ${title}: ${text.slice(0, 40)}`);
     button.addEventListener("click", onDelete);
     item.append(heading, body, button);

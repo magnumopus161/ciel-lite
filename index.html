@@ -33,6 +33,7 @@
     <form id="chat" class="bar">
       <div class="toggles">
         <label class="toggle" title="Cho xem màn hình"><input id="see-screen" type="checkbox" /><i aria-hidden="true">visibility</i><span>Màn hình</span></label>
+        <label class="toggle" title="Gửi một ảnh từ camera kèm mỗi tin nhắn"><input id="camera" type="checkbox" /><i aria-hidden="true">photo_camera</i><span>Camera</span></label>
         <label class="toggle" title="Cho dùng công cụ"><input id="use-tools" type="checkbox" /><i aria-hidden="true">build</i><span>Công cụ</span></label>
         <label class="toggle" title="Tự quan sát màn hình"><input id="observe" type="checkbox" /><i aria-hidden="true">radar</i><span>Quan sát</span></label>
         <label class="toggle" title="Kéo thanh trên cùng rồi thả gần mép trên một cửa sổ"><input id="perch" type="checkbox" /><i aria-hidden="true">picture_in_picture</i><span>Bám</span></label>
@@ -44,6 +45,7 @@
       <p class="states" id="proactive-options" hidden><label>Sau khi im lặng <select id="proactive-minutes"><option value="1">1 phút</option><option value="5">5 phút</option><option value="15">15 phút</option><option value="30">30 phút</option></select></label></p>
       <p class="states">Rảnh tay: <span id="handsfree-state" role="status">Đang tắt</span></p>
       <p class="states" id="handsfree-options" hidden><label><input id="barge-in" type="checkbox" /> Nói chen để ngắt lời (nên đeo tai nghe)</label></p>
+      <video id="camera-preview" aria-label="Camera đang bật" muted playsinline hidden></video>
       <div class="row">
         <label class="sr-only" for="message">Tin nhắn</label>
         <input id="message" autocomplete="off" placeholder="Nói gì đó…" />

@@ -1,5 +1,6 @@
 /* Layout only, for the dialogs and controls added on top of the base UI. */
 dialog textarea { font: inherit; color: var(--on-surface); background: transparent; border: 1px solid var(--outline); border-radius: .5rem; padding: .5rem .75rem; width: 100%; resize: vertical; }
+#camera-preview { display: block; max-height: 6rem; margin: 0 auto .375rem; border-radius: .5rem; }
 #mcp-source { font-family: monospace; }
 #mcp-note { white-space: pre-wrap; overflow-wrap: anywhere; }
 #chats-list { list-style: none; margin: 0 0 .5rem; padding: 0; max-height: 55vh; overflow-y: auto; }

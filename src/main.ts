@@ -15,6 +15,7 @@ import { currentChat, initChats } from "./chats";
 import { initHandsFree } from "./handsfree";
 import { initProactive } from "./proactive";
 import { initTouch } from "./touch";
+import { initCamera } from "./camera";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Config = { base_url: string; model: string; api_key: string };
@@ -39,6 +40,7 @@ const voice = initVoice(
   () => speakLanguage,
 );
 const tools = createTools(status, () => avatar.setTalking(false));
+const camera = initCamera((message) => addLine("error", message));
 
 function addLine(kind: "user" | "assistant" | "error", text: string) {
   const item = document.createElement("li");
@@ -139,6 +141,7 @@ async function sendMessage(text: string) {
       messages: history.slice(-HISTORY_LIMIT),
       chatId: currentChat(),
       seeScreen: seeScreen.checked,
+      camera: camera.frame(),
       onToken,
       useTools: tools.enabled(),
       automatic: false,

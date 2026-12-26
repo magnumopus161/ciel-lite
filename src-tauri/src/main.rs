@@ -48,6 +48,8 @@ async fn chat(
     mut messages: Vec<Message>,
     chat_id: i64,
     see_screen: bool,
+    // One still from the camera, taken by the UI while its camera switch is on.
+    camera: Option<String>,
     use_tools: bool,
     // Sent by screen observation, not typed: keep it out of memory and give it no tools.
     automatic: bool,
@@ -61,7 +63,7 @@ async fn chat(
     let mut stop = stopper.arm();
     let mut config = get_config(app.clone())?;
     config.persona = persona::active(&app).prompt;
-    let images = if see_screen {
+    let mut images = if see_screen {
         // Keep our own window out of the capture.
         window.set_content_protected(true).map_err(|e| e.to_string())?;
         let shots = tauri::async_runtime::spawn_blocking(|| {
@@ -75,6 +77,11 @@ async fn chat(
         Vec::new()
     };
     let turn = (!automatic).then(|| memory::recall(&app, chat_id, &mut messages));
+    // After `recall`, so the note is not remembered as something the user said.
+    if let (Some(still), Some(last)) = (camera, messages.last_mut()) {
+        images.push(camera_still(still)?);
+        last.content.push_str("\n(Ảnh cuối cùng gửi kèm là từ camera của người dùng, không phải màn hình.)");
+    }
     let use_tools = use_tools && !automatic;
     // MCP servers start only once tools are switched on.
     let offered = if use_tools {
@@ -121,6 +128,15 @@ async fn chat(
     Ok(reply)
 }
 
+/// Only a small inline JPEG, never an address for the model's server to fetch.
+fn camera_still(url: String) -> Result<String, String> {
+    if url.starts_with("data:image/jpeg;base64,") && url.len() < 2_000_000 {
+        Ok(url)
+    } else {
+        Err("ảnh camera không hợp lệ".into())
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(tools::Gate::default())
@@ -160,4 +176,15 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("không khởi động được ứng dụng");
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn camera_takes_only_an_inline_jpeg() {
+        assert!(super::camera_still("data:image/jpeg;base64,AAAA".into()).is_ok());
+        assert!(super::camera_still("https://a.vn/x.jpg".into()).is_err());
+        let huge = format!("data:image/jpeg;base64,{}", "A".repeat(2_000_000));
+        assert!(super::camera_still(huge).is_err());
+    }
 }

@@ -2,15 +2,24 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createAvatar } from "./avatar";
-import { createReactor } from "./emotion";
+import { createReactor, readTags } from "./emotion";
 import { initMemory } from "./memory";
 import { startCompanion } from "./companion";
 import { startSenses } from "./senses";
+import { isSilent } from "./senses-core";
 import { loadAvatar, saveAvatar } from "./store";
 import { initVoice } from "./voice";
 import { createTools } from "./tools";
 import { initTabs } from "./tabs";
 import { clearedKeys, showKey } from "./keys";
+import { initPersona } from "./persona";
+import { initMcp } from "./mcp";
+import "./features.css";
+import { currentChat, initChats } from "./chats";
+import { initHandsFree } from "./handsfree";
+import { initProactive } from "./proactive";
+import { initTouch } from "./touch";
+import { initCamera } from "./camera";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Config = { base_url: string; model: string; api_key: string };
@@ -28,8 +37,14 @@ const settings = $<HTMLFormElement>("settings-form");
 const tabs = initTabs(settings);
 const avatar = createAvatar($<HTMLCanvasElement>("stage"));
 const history: Message[] = [];
-const voice = initVoice(avatar, (message) => addLine("error", message));
+let speakLanguage = "";
+const voice = initVoice(
+  avatar,
+  (message) => addLine("error", message),
+  () => speakLanguage,
+);
 const tools = createTools(status, () => avatar.setTalking(false));
+const camera = initCamera((message) => addLine("error", message));
 
 function addLine(kind: "user" | "assistant" | "error", text: string) {
   const item = document.createElement("li");
@@ -40,12 +55,79 @@ function addLine(kind: "user" | "assistant" | "error", text: string) {
   return item;
 }
 
-$("chat").addEventListener("submit", async (event) => {
+const stopButton = $<HTMLButtonElement>("stop");
+
+/** Cuts off the voice and the reply being written. */
+let interruptions = 0;
+function interrupt() {
+  interruptions++;
+  voice.stop();
+  if (send.disabled) void invoke("stop_chat");
+}
+stopButton.addEventListener("click", interrupt);
+document.addEventListener("keydown", (event) => event.key === "Escape" && interrupt());
+
+$("chat").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = input.value.trim();
   if (!text || send.disabled) return;
   input.value = "";
+  void sendMessage(text);
+});
+
+initHandsFree({
+  answering: () => send.disabled || voice.speaking(),
+  interrupt,
+  async submit(text) {
+    while (send.disabled) await new Promise((done) => setTimeout(done, 100));
+    await sendMessage(text);
+  },
+  onError: (message) => addLine("error", message),
+});
+
+/** A turn nobody typed: no tools, nothing stored, and the assistant may stay quiet. */
+async function nudge(prompt: string, label: string, seeScreen: boolean, keep: () => boolean = () => true) {
   send.disabled = true;
+  stopButton.hidden = false;
+  const before = interruptions;
+  try {
+    const reply = await invoke<string>("chat", {
+      messages: [...history.slice(-HISTORY_LIMIT), { role: "user", content: prompt }],
+      chatId: currentChat(),
+      seeScreen,
+      onToken: new Channel<string>(),
+      useTools: false,
+      automatic: true,
+      onTool: new Channel(),
+    });
+    // Stopped by the user: do not then show and read what there was of it.
+    if (interruptions !== before || !keep() || !readTags(reply, true).text.trim() || isSilent(reply)) return;
+    const said = createReactor(avatar)(reply, true);
+    history.push({ role: "user", content: label }, { role: "assistant", content: said });
+    addLine("assistant", said);
+    avatar.setTalking(true);
+    setTimeout(() => avatar.setTalking(false), 2000);
+    voice.reply().end(said);
+  } finally {
+    send.disabled = false;
+    stopButton.hidden = true;
+    if (historyStale) void restoreHistory();
+  }
+}
+
+const free = () => !send.disabled && !input.value && !voice.speaking() && !document.querySelector("dialog[open]");
+
+const proactive = initProactive({
+  free,
+  nudge: () =>
+    nudge(proactive.prompt, "(bạn mở lời)", false).catch((error) => addLine("error", String(error))),
+});
+for (const event of ["keydown", "pointerdown"]) document.addEventListener(event, () => proactive.active());
+
+async function sendMessage(text: string) {
+  proactive.active();
+  send.disabled = true;
+  stopButton.hidden = false;
   const speech = voice.reply();
   addLine("user", text);
   history.push({ role: "user", content: text });
@@ -66,7 +148,9 @@ $("chat").addEventListener("submit", async (event) => {
     // The command returns the full text, so late channel messages cannot truncate history.
     const full = await invoke<string>("chat", {
       messages: history.slice(-HISTORY_LIMIT),
+      chatId: currentChat(),
       seeScreen: seeScreen.checked,
+      camera: camera.frame(),
       onToken,
       useTools: tools.enabled(),
       automatic: false,
@@ -74,7 +158,9 @@ $("chat").addEventListener("submit", async (event) => {
     });
     const said = react(full, true);
     reply.textContent = said || "(không có nội dung)";
-    history.push({ role: "assistant", content: said });
+    // Stopped before anything came: nothing to keep in the conversation.
+    if (said) history.push({ role: "assistant", content: said });
+    else history.pop();
     speech.end(said);
     status.textContent = "Sẵn sàng";
   } catch (error) {
@@ -87,10 +173,11 @@ $("chat").addEventListener("submit", async (event) => {
     tools.hide();
     avatar.setTalking(false);
     send.disabled = false;
+    stopButton.hidden = true;
     input.focus();
     if (historyStale) void restoreHistory();
   }
-});
+}
 
 // The conversation as memory has it, after a restart or a deletion.
 let historyStale = false;
@@ -100,7 +187,7 @@ async function restoreHistory() {
   if (historyStale) return;
   send.disabled = true;
   try {
-    const saved = await invoke<Message[]>("memory_history");
+    const saved = await invoke<Message[]>("memory_history", { chat: currentChat() });
     history.length = 0;
     history.push(...saved);
     log.replaceChildren();
@@ -111,8 +198,14 @@ async function restoreHistory() {
     send.disabled = false;
   }
 }
+initPersona(
+  (message) => addLine("error", message),
+  (persona) => (speakLanguage = persona.speak_language),
+);
 void listen<string>("memory-error", (event) => addLine("error", event.payload));
 initMemory(() => void restoreHistory());
+initMcp((message) => addLine("error", message));
+initChats({ busy: () => send.disabled, reload: () => void restoreHistory() });
 void restoreHistory();
 
 $("settings-open").addEventListener("click", async () => {
@@ -154,23 +247,14 @@ $<HTMLInputElement>("vrm-file").addEventListener("change", async (event) => {
   }
 });
 
-startCompanion({
+startCompanion({ avatar, free, nudge });
+initTouch({
   avatar,
-  history,
-  historyLimit: HISTORY_LIMIT,
-  send,
-  addLine,
-  idle: () => void (historyStale && restoreHistory()),
+  free,
+  nudge: (prompt, label) => nudge(prompt, label, false).catch((error) => addLine("error", String(error))),
 });
 
-startSenses({
-  avatar,
-  history,
-  historyLimit: HISTORY_LIMIT,
-  send,
-  addLine,
-  idle: () => void (historyStale && restoreHistory()),
-});
+startSenses({ free, nudge, addLine });
 
 $("reader-open").addEventListener("click", () => void invoke("open_reader").catch((error) => addLine("error", String(error))));
 $("quit").addEventListener("click", () => getCurrentWindow().close());

@@ -20,7 +20,7 @@ const prepare = $<HTMLInputElement>("prepare");
 const hold = $<HTMLButtonElement>("hold");
 
 const report = (error: unknown) => void (status.textContent = String(error));
-const voice = initVoice({ setMouth() {} }, report);
+const voice = initVoice({ setMouth() {} }, report, () => "");
 
 let book = "";
 let chapter = 0;

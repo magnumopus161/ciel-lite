@@ -437,7 +437,7 @@ mod tests {
             socket.write_all((head + reply).as_bytes()).unwrap();
             drop(stalled);
         });
-        let config = Config { base_url: url, model: "m".into(), api_key: String::new() };
+        let config = Config { base_url: url, model: "m".into(), api_key: String::new(), persona: String::new() };
         let started = tauri::async_runtime::block_on(async {
             let race = race(|| request(&config, &[]), Some(Duration::from_millis(100)));
             tokio::time::timeout(Duration::from_secs(5), race).await

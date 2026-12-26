@@ -272,7 +272,7 @@ mod tests {
 
     #[test]
     fn the_chat_key_is_lent_only_to_gemini() {
-        let chat = |url: &str| crate::llm::Config { base_url: url.into(), model: String::new(), api_key: "chat".into() };
+        let chat = |url: &str| crate::llm::Config { base_url: url.into(), model: String::new(), api_key: "chat".into(), ..Default::default() };
         let voice = VoiceConfig { tts_url: GEMINI.into(), stt_url: "http://127.0.0.1:8081/v1".into(), ..Default::default() };
         let lent = with_chat_key(voice.clone(), &chat(GEMINI));
         assert_eq!((lent.tts_key.as_str(), lent.stt_key.as_str()), ("chat", ""));

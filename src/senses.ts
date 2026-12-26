@@ -1,18 +1,15 @@
 // Two opt-in senses: the computer's own audio, and desktop events.
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { disclosure, isSilent, sensePrompt, type Sense } from "./senses-core";
+import { disclosure, sensePrompt, type Sense } from "./senses-core";
 import "./senses.css";
 
-type Message = { role: "user" | "assistant"; content: string };
-
 type Host = {
-  avatar: { setTalking(value: boolean): void };
-  history: Message[];
-  historyLimit: number;
-  send: HTMLButtonElement;
-  addLine(kind: "assistant" | "error", text: string): unknown;
-  idle(): void;
+  /** Free to speak: nothing in progress, being typed or being read out. */
+  free(): boolean;
+  /** One turn nobody typed; `keep` is asked before the reply is shown. */
+  nudge(prompt: string, label: string, seeScreen: boolean, keep: () => boolean): Promise<void>;
+  addLine(kind: "error", text: string): unknown;
 };
 
 /** Least time between two comments, whichever sense they come from. */
@@ -38,7 +35,7 @@ function addText(id: string, parent: Element, role?: string) {
   return item;
 }
 
-export function startSenses({ avatar, history, historyLimit, send, addLine, idle }: Host) {
+export function startSenses({ free, nudge, addLine }: Host) {
   const hear = addToggle("hear", '<path d="M7 16c0 4 6 5 7 1s4-4 4-9a6 6 0 0 0-12 0M9.500 9a2.500 2.500 0 0 1 5 0c0 2-2.500 2.500-2.500 4.500"/>', "Nghe máy", "Nghe âm thanh máy phát ra để bình luận video, game");
   const events = addToggle("events", '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4"/>', "Sự kiện", "Để ý ứng dụng đang mở và bài đang phát");
   const box = document.createElement("div");
@@ -93,38 +90,18 @@ export function startSenses({ avatar, history, historyLimit, send, addLine, idle
   let lastAsked = -MIN_GAP_MS;
   async function comment(sense: Sense, text: string) {
     const { toggle, state, on } = senses[sense === "heard" ? 0 : 1];
-    // Never talk over a chat, a message being typed or the microphone.
-    const busy =
-      send.disabled || $<HTMLInputElement>("message").value || $("talk").getAttribute("aria-pressed") === "true";
+    // Never talk over a chat or the microphone.
+    const busy = !free() || $("talk").getAttribute("aria-pressed") === "true";
     if (!toggle.checked || busy || performance.now() - lastAsked < MIN_GAP_MS) return;
     lastAsked = performance.now();
-    send.disabled = true;
     state.textContent = "đang hỏi model…";
+    // Only a marker goes into history: sensed text must not reach a later turn that has tools.
+    const marker = sense === "heard" ? "(nghe âm thanh máy)" : "(sự kiện trên máy)";
     try {
-      const reply = await invoke<string>("chat", {
-        messages: [...history.slice(-historyLimit), { role: "user", content: sensePrompt(sense, text) }],
-        seeScreen: false,
-        onToken: new Channel<string>(),
-        useTools: false,
-        automatic: true,
-        onTool: new Channel(),
-      });
-      if (!toggle.checked) return;
-      if (!isSilent(reply)) {
-        // Only a marker goes into history: sensed text must not reach a later turn that has tools.
-        const marker = sense === "heard" ? "(nghe âm thanh máy)" : "(sự kiện trên máy)";
-        history.push({ role: "user", content: marker }, { role: "assistant", content: reply });
-        addLine("assistant", reply);
-        avatar.setTalking(true);
-        setTimeout(() => avatar.setTalking(false), 2000);
-      }
-      state.textContent = on;
+      await nudge(sensePrompt(sense, text), marker, false, () => toggle.checked);
+      state.textContent = toggle.checked ? on : "đang tắt";
     } catch (error) {
-      if (toggle.checked) state.textContent = `lỗi: ${error}`;
-    } finally {
-      if (!toggle.checked) state.textContent = "đang tắt";
-      send.disabled = false;
-      idle();
+      state.textContent = toggle.checked ? `lỗi: ${error}` : "đang tắt";
     }
   }
 

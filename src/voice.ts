@@ -24,7 +24,12 @@ const STT_RATE = 16000;
 const MIN_RECORDING_S = 0.3;
 const MAX_RECORDING_MS = 60_000;
 
-export function initVoice(avatar: Mouth, onError: (message: string) => void) {
+export function initVoice(
+  avatar: Mouth,
+  onError: (message: string) => void,
+  /** Language code to speak in; empty reads the text as it is. */
+  language: () => string,
+) {
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const form = $<HTMLFormElement>("settings-form");
   const talk = $<HTMLButtonElement>("talk");
@@ -34,11 +39,13 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
 
   const context = new AudioContext();
   let turn = 0; // bumped by stop(), so late audio is dropped
+  let waiting = 0; // sentences of this turn still to be read
   let source: AudioBufferSourceNode | null = null;
   let utterance: SpeechSynthesisUtterance | null = null;
 
   function stop() {
     turn++;
+    waiting = 0;
     source?.stop();
     source = null;
     utterance = null;
@@ -47,11 +54,12 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
   }
 
   // speechSynthesis gives no samples, so the mouth just flaps while it talks.
-  function sayLocally(text: string, mine: number) {
+  function sayLocally(text: string, lang: string, mine: number) {
     return new Promise<void>((resolve) => {
       utterance = new SpeechSynthesisUtterance(text);
-      const vietnamese = speechSynthesis.getVoices().find((v) => v.lang.startsWith("vi"));
-      if (vietnamese) utterance.voice = vietnamese;
+      const match = speechSynthesis.getVoices().find((v) => v.lang.startsWith(lang));
+      if (match) utterance.voice = match;
+      utterance.lang = match?.lang ?? lang;
       utterance.onstart = () => {
         if (mine === turn) avatar.setMouth(() => Math.abs(Math.sin(performance.now() * 0.012)));
       };
@@ -97,19 +105,29 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
       const text = speakableText(sentence);
       if (!text) return;
       // Ask for the audio now, so it is ready when the sentence before it ends.
-      const audio = config!.tts_url.trim() ? invoke<ArrayBuffer>("speak", { text }) : null;
-      audio?.catch(() => {}); // reported when its turn to play comes
+      const lang = language();
+      const spoken = lang ? invoke<string>("translate", { text, language: lang }) : Promise.resolve(text);
+      const audio = config!.tts_url.trim()
+        ? spoken.then((words) => invoke<ArrayBuffer>("speak", { text: words }))
+        : null;
+      // Both are reported when the sentence's turn to play comes.
+      spoken.catch(() => {});
+      audio?.catch(() => {});
+      waiting++;
       queue = queue.then(async () => {
-        if (mine !== turn || failed) return;
+        if (mine !== turn) return;
+        if (failed) return void waiting--;
         try {
           if (audio) await play(await audio, mine);
-          else await sayLocally(text, mine);
+          else await sayLocally(await spoken, lang || "vi", mine);
           if (mine === turn) avatar.setMouth(null);
         } catch (error) {
           failed = true;
           if (mine !== turn) return;
           avatar.setMouth(null);
           onError(`Không đọc được: ${error}`);
+        } finally {
+          if (mine === turn) waiting--;
         }
       });
     }
@@ -134,7 +152,7 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
     load().catch((error) => onError(String(error)));
     window.addEventListener("focus", () => void load());
     document.addEventListener("keydown", (event) => event.key === "Escape" && stop());
-    return { reply, stop };
+    return { reply, stop, speaking: () => waiting > 0 };
   }
 
   // ---- push-to-talk ----
@@ -290,5 +308,8 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
 
   idle();
   load().catch(report);
-  return { reply, stop };
+  /** A reply is being read aloud. */
+  const speaking = () => waiting > 0;
+
+  return { reply, stop, speaking };
 }

@@ -20,6 +20,7 @@ import { currentChat, initChats } from "./chats";
 import { initHandsFree } from "./handsfree";
 import { initProactive } from "./proactive";
 import { initTouch } from "./touch";
+import { initDrag } from "./drag";
 import { initCamera } from "./camera";
 
 type Message = { role: "user" | "assistant"; content: string };
@@ -37,6 +38,7 @@ const dialog = $<HTMLDialogElement>("settings");
 const settings = $<HTMLFormElement>("settings-form");
 const tabs = initTabs(settings);
 const avatar = createAvatar($<HTMLCanvasElement>("stage"));
+initDrag($("stage"), avatar);
 const history: Message[] = [];
 let speakLanguage = "";
 const voice = initVoice(

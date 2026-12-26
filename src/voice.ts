@@ -51,8 +51,12 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
       utterance.onstart = () => {
         if (mine === turn) avatar.setMouth(() => Math.abs(Math.sin(performance.now() * 0.012)));
       };
-      utterance.onend = utterance.onerror = () => resolve();
-      speechSynthesis.speak(utterance);
+      const spoken = utterance;
+      spoken.onend = spoken.onerror = () => {
+        if (utterance === spoken) utterance = null;
+        resolve();
+      };
+      speechSynthesis.speak(spoken);
     });
   }
 
@@ -67,7 +71,10 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
     node.buffer = buffer;
     node.connect(analyser).connect(context.destination);
     await new Promise<void>((resolve) => {
-      node.onended = () => resolve();
+      node.onended = () => {
+        if (source === node) source = null;
+        resolve();
+      };
       source = node;
       node.start();
       avatar.setMouth(() => {
@@ -263,5 +270,8 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
 
   idle();
   load().catch(report);
-  return { reply, stop };
+  /** Sound is coming out right now. */
+  const speaking = () => source !== null || utterance !== null;
+
+  return { reply, stop, speaking };
 }

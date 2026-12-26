@@ -11,6 +11,7 @@ import { initTabs } from "./tabs";
 import { initPersona } from "./persona";
 import "./features.css";
 import { currentChat, initChats } from "./chats";
+import { initHandsFree } from "./handsfree";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Config = { base_url: string; model: string; api_key: string };
@@ -56,6 +57,16 @@ $("chat").addEventListener("submit", (event) => {
   if (!text || send.disabled) return;
   input.value = "";
   void sendMessage(text);
+});
+
+initHandsFree({
+  answering: () => send.disabled || voice.speaking(),
+  interrupt,
+  async submit(text) {
+    while (send.disabled) await new Promise((done) => setTimeout(done, 100));
+    await sendMessage(text);
+  },
+  onError: (message) => addLine("error", message),
 });
 
 async function sendMessage(text: string) {

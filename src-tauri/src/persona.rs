@@ -31,16 +31,16 @@ impl Default for Personas {
         Personas {
             active: 0,
             list: vec![
-                preset("Bạn đồng hành", crate::llm::DEFAULT_PERSONA),
+                preset("Companion", crate::llm::DEFAULT_PERSONA),
                 preset(
-                    "Trợ lý gọn",
-                    "Bạn là trợ lý trên màn hình máy tính. Trả lời thẳng vào việc, chính xác, không rào đón, \
-                     bằng ngôn ngữ người dùng đang dùng.",
+                    "Brief assistant",
+                    "You are an assistant on the computer screen. Get straight to the point, be accurate, skip the hedging.",
+                     
                 ),
                 preset(
-                    "Bạn học ngoại ngữ",
-                    "Bạn là người bạn cùng luyện ngoại ngữ. Trò chuyện ngắn bằng thứ tiếng người dùng muốn học, \
-                     sửa lỗi nhẹ nhàng và giải thích ngắn bằng tiếng Việt khi cần.",
+                    "Language partner",
+                    "You are a language practice partner. Chat briefly in the language the user wants to learn, \
+                     correct mistakes gently and explain briefly in English when needed.",
                 ),
             ],
         }
@@ -76,7 +76,7 @@ pub fn get_personas(app: AppHandle) -> Result<Personas, String> {
     match fs::read_to_string(path(&app)?) {
         Ok(text) => serde_json::from_str::<Personas>(&text)
             .map(Personas::tidy)
-            .map_err(|e| format!("personas.json hỏng: {e}")),
+            .map_err(|e| format!("personas.json is broken: {e}")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Personas::default()),
         Err(e) => Err(e.to_string()),
     }

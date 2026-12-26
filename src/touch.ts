@@ -24,9 +24,9 @@ export function initTouch({ avatar, free, nudge }: Host) {
     if (!zone) return;
     last = performance.now();
     void nudge(
-      `(Tin tự động, người dùng không gõ gì.) Người dùng vừa chạm vào ${zone} của bạn. ` +
-        "Phản ứng một câu ngắn, đúng tính cách của bạn.",
-      `(bạn chạm vào ${zone})`,
+      `(Automatic message, the user typed nothing.) The user just touched your ${zone}. ` +
+        "React with one short sentence, in character.",
+      `(you touched the ${zone})`,
     );
   });
 }

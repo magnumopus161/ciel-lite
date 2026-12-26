@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,170 +8,170 @@
 </head>
 <body>
   <header data-tauri-drag-region>
-    <span id="status" role="status" data-tauri-drag-region>Sẵn sàng</span>
-    <button id="persona-open" type="button" class="icon quiet" title="Nhân vật" aria-label="Nhân vật"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg></button>
-    <button id="chats-open" type="button" class="icon quiet" title="Cuộc trò chuyện" aria-label="Cuộc trò chuyện"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
-    <button id="reader-open" type="button" class="icon quiet" title="Đọc sách" aria-label="Đọc sách"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.500-5-2-8-1v13c3-1 6-.5 8 1 2-1.500 5-2 8-1V5c-3-1-6-.5-8 1zm0 0v13"/></svg></button>
-    <button id="memory-open" type="button" class="icon quiet" title="Trí nhớ" aria-label="Trí nhớ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.1 5.4L20 10.5l-5.9 2.1L12 18l-2.1-5.4L4 10.5l5.9-2.1z"/><path d="M19 16v5M16.500 18.500h5"/></svg></button>
-    <button id="mcp-open" type="button" class="icon quiet" title="Máy chủ MCP" aria-label="Máy chủ MCP"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg></button>
-    <button id="settings-open" type="button" class="icon quiet" title="Cài đặt" aria-label="Cài đặt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
-    <button id="quit" type="button" class="icon quiet" title="Thoát" aria-label="Thoát"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <span id="status" role="status" data-tauri-drag-region>Ready</span>
+    <button id="persona-open" type="button" class="icon quiet" title="Character" aria-label="Character"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg></button>
+    <button id="chats-open" type="button" class="icon quiet" title="Conversations" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
+    <button id="reader-open" type="button" class="icon quiet" title="Book reader" aria-label="Book reader"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.500-5-2-8-1v13c3-1 6-.5 8 1 2-1.500 5-2 8-1V5c-3-1-6-.5-8 1zm0 0v13"/></svg></button>
+    <button id="memory-open" type="button" class="icon quiet" title="Memory" aria-label="Memory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.1 5.4L20 10.5l-5.9 2.1L12 18l-2.1-5.4L4 10.5l5.9-2.1z"/><path d="M19 16v5M16.500 18.500h5"/></svg></button>
+    <button id="mcp-open" type="button" class="icon quiet" title="MCP servers" aria-label="MCP servers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg></button>
+    <button id="settings-open" type="button" class="icon quiet" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+    <button id="quit" type="button" class="icon quiet" title="Quit" aria-label="Quit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </header>
 
   <main>
-    <canvas id="stage" aria-label="Nhân vật"></canvas>
-    <ol id="log" aria-live="polite" aria-label="Hội thoại"></ol>
+    <canvas id="stage" aria-label="Character"></canvas>
+    <ol id="log" aria-live="polite" aria-label="Conversation"></ol>
     <section id="tool-card" aria-labelledby="tool-title" hidden>
       <h2 id="tool-title"></h2>
       <pre id="tool-detail"></pre>
       <p id="tool-problem" role="alert"></p>
       <input id="tool-file" type="file" hidden />
       <div class="actions">
-        <button type="button" id="tool-deny" class="border">Từ chối</button>
+        <button type="button" id="tool-deny" class="border">Deny</button>
         <button type="button" id="tool-approve"></button>
       </div>
     </section>
     <form id="chat">
       <div class="row">
-        <button id="features-open" type="button" class="icon quiet" title="Chức năng" aria-label="Chức năng"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg></button>
-        <label class="sr-only" for="message">Tin nhắn</label>
-        <input id="message" autocomplete="off" placeholder="Nói gì đó…" />
-        <button id="talk" type="button" class="quiet" title="Giữ để nói" hidden>Giữ để nói</button>
-        <button id="stop" type="button" class="icon border" title="Dừng trả lời (Esc)" aria-label="Dừng trả lời" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></button>
-        <button id="send" type="submit" class="icon" title="Gửi" aria-label="Gửi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        <button id="features-open" type="button" class="icon quiet" title="Features" aria-label="Features"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg></button>
+        <label class="sr-only" for="message">Message</label>
+        <input id="message" autocomplete="off" placeholder="Say something…" />
+        <button id="talk" type="button" class="quiet" title="Hold to talk" hidden>Hold to talk</button>
+        <button id="stop" type="button" class="icon border" title="Stop replying (Esc)" aria-label="Stop replying" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></button>
+        <button id="send" type="submit" class="icon" title="Send" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
       </div>
-      <video id="camera-preview" aria-label="Camera đang bật" muted playsinline hidden></video>
+      <video id="camera-preview" aria-label="Camera is on" muted playsinline hidden></video>
       <p id="active" hidden></p>
     </form>
   </main>
 
   <dialog id="features" aria-labelledby="features-title">
-    <h1 id="features-title">Chức năng</h1>
+    <h1 id="features-title">Features</h1>
     <div class="features">
-      <h2>Trợ lý được thấy gì</h2>
-      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></svg><span><strong>Màn hình</strong><small>Gửi ảnh màn hình kèm tin nhắn</small></span><input id="see-screen" type="checkbox" /></label>
-      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg><span><strong>Camera</strong><small>Gửi một ảnh từ camera kèm tin nhắn</small></span><input id="camera" type="checkbox" /></label>
-      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/></svg><span><strong>Quan sát</strong><small>Tự bình luận khi màn hình đổi</small><small class="state" id="observe-state" role="status">Đang tắt</small></span><input id="observe" type="checkbox" /></label>
-      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16c0 4 6 5 7 1s4-4 4-9a6 6 0 0 0-12 0M9.500 9a2.500 2.500 0 0 1 5 0c0 2-2.500 2.500-2.500 4.500"/></svg><span><strong>Nghe máy</strong><small>Bình luận video, game đang phát</small><small class="state" id="hear-state" role="status"></small></span><input id="hear" type="checkbox" /></label>
-      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4"/></svg><span><strong>Sự kiện</strong><small>Để ý ứng dụng đang mở và bài đang phát</small><small class="state" id="events-state" role="status"></small></span><input id="events" type="checkbox" /></label>
+      <h2>What the assistant can see</h2>
+      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></svg><span><strong>Screen</strong><small>Send a screenshot with your message</small></span><input id="see-screen" type="checkbox" /></label>
+      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg><span><strong>Camera</strong><small>Send one camera photo with your message</small></span><input id="camera" type="checkbox" /></label>
+      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/></svg><span><strong>Observe</strong><small>Comments on its own when the screen changes</small><small class="state" id="observe-state" role="status">Off</small></span><input id="observe" type="checkbox" /></label>
+      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16c0 4 6 5 7 1s4-4 4-9a6 6 0 0 0-12 0M9.500 9a2.500 2.500 0 0 1 5 0c0 2-2.500 2.500-2.500 4.500"/></svg><span><strong>Listen to PC</strong><small>Comments on the video or game playing</small><small class="state" id="hear-state" role="status"></small></span><input id="hear" type="checkbox" /></label>
+      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4"/></svg><span><strong>Events</strong><small>Notices the open app and the track playing</small><small class="state" id="events-state" role="status"></small></span><input id="events" type="checkbox" /></label>
       <p id="senses-note"></p>
-      <h2>Cách trò chuyện</h2>
-      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span><strong>Rảnh tay</strong><small>Nói chuyện không cần bấm nút</small><small class="state" id="handsfree-state" role="status">Đang tắt</small></span><input id="handsfree" type="checkbox" /></label>
-      <p class="option" id="handsfree-options" hidden><label><input id="barge-in" type="checkbox" /> Nói chen để ngắt lời (nên đeo tai nghe)</label></p>
-      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 10.500h.01M12 10.500h.01M16 10.500h.01"/></svg><span><strong>Mở lời</strong><small>Tự bắt chuyện khi bạn im lặng lâu</small><small class="state" id="proactive-state" role="status">Đang tắt</small></span><input id="proactive" type="checkbox" /></label>
-      <p class="option" id="proactive-options" hidden><label>Sau khi im lặng <select id="proactive-minutes"><option value="1">1 phút</option><option value="5">5 phút</option><option value="15">15 phút</option><option value="30">30 phút</option></select></label></p>
-      <h2>Hành động</h2>
-      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.500 6.500a4 4 0 0 0-5 5L4 17v3h3l5.500-5.500a4 4 0 0 0 5-5L15 12l-3-3z"/></svg><span><strong>Công cụ</strong><small>Cho dùng công cụ, lần nào cũng hỏi trước</small></span><input id="use-tools" type="checkbox" /></label>
-      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="10" width="18" height="10" rx="2"/><path d="M12 3v7M8.500 6.500L12 10l3.500-3.500"/></svg><span><strong>Bám cửa sổ</strong><small>Kéo thanh trên cùng rồi thả gần mép cửa sổ</small><small class="state" id="perch-state" role="status"></small></span><input id="perch" type="checkbox" /></label>
+      <h2>How you talk</h2>
+      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span><strong>Hands-free</strong><small>Talk without pressing a button</small><small class="state" id="handsfree-state" role="status">Off</small></span><input id="handsfree" type="checkbox" /></label>
+      <p class="option" id="handsfree-options" hidden><label><input id="barge-in" type="checkbox" /> Speak over it to interrupt (headphones advised)</label></p>
+      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 10.500h.01M12 10.500h.01M16 10.500h.01"/></svg><span><strong>Start chats</strong><small>Starts talking when you have been quiet</small><small class="state" id="proactive-state" role="status">Off</small></span><input id="proactive" type="checkbox" /></label>
+      <p class="option" id="proactive-options" hidden><label>After silence of <select id="proactive-minutes"><option value="1">1 minute</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label></p>
+      <h2>Actions</h2>
+      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.500 6.500a4 4 0 0 0-5 5L4 17v3h3l5.500-5.500a4 4 0 0 0 5-5L15 12l-3-3z"/></svg><span><strong>Tools</strong><small>May use tools, always asks first</small></span><input id="use-tools" type="checkbox" /></label>
+      <label class="check feature"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="10" width="18" height="10" rx="2"/><path d="M12 3v7M8.500 6.500L12 10l3.500-3.500"/></svg><span><strong>Sit on windows</strong><small>Drag the top bar and drop it near a window's edge</small><small class="state" id="perch-state" role="status"></small></span><input id="perch" type="checkbox" /></label>
     </div>
-    <div class="actions"><button type="button" id="features-close">Đóng</button></div>
+    <div class="actions"><button type="button" id="features-close">Close</button></div>
   </dialog>
 
   <dialog id="settings" aria-labelledby="settings-title">
     <form id="settings-form">
-      <h1 id="settings-title">Cài đặt</h1>
-      <div class="tabbar" role="tablist" aria-label="Nhóm cài đặt">
+      <h1 id="settings-title">Settings</h1>
+      <div class="tabbar" role="tablist" aria-label="Settings groups">
         <button type="button" role="tab" id="tab-chat" aria-controls="panel-chat">Model</button>
-        <button type="button" role="tab" id="tab-tts" aria-controls="panel-tts">Đọc</button>
+        <button type="button" role="tab" id="tab-tts" aria-controls="panel-tts">Speech</button>
         <button type="button" role="tab" id="tab-stt" aria-controls="panel-stt">Nghe</button>
-        <button type="button" role="tab" id="tab-avatar" aria-controls="panel-avatar">Nhân vật</button>
+        <button type="button" role="tab" id="tab-avatar" aria-controls="panel-avatar">Character</button>
       </div>
       <div role="tabpanel" id="panel-chat" aria-labelledby="tab-chat">
-        <label>Địa chỉ API <input name="base_url" type="url" required /></label>
+        <label>API address <input name="base_url" type="url" required /></label>
         <label>Model <input name="model" /></label>
         <label>API key <input name="api_key" type="password" autocomplete="off" /></label>
-        <label class="check" id="api_key_clear" hidden><input name="api_key_clear" type="checkbox" /> Xóa key đã lưu</label>
+        <label class="check" id="api_key_clear" hidden><input name="api_key_clear" type="checkbox" /> Delete the saved key</label>
       </div>
       <div role="tabpanel" id="panel-tts" aria-labelledby="tab-tts">
-        <label class="check"><input name="tts_enabled" type="checkbox" /> Đọc câu trả lời</label>
-        <button type="button" id="tts-local" class="border">Điền sẵn TTS local</button>
-        <button type="button" id="tts-gemini" class="border">Điền sẵn Gemini (cloud)</button>
-        <label>Địa chỉ API đọc (trống: giọng có sẵn của máy) <input name="tts_url" type="url" /></label>
-        <label>Model đọc <input name="tts_model" placeholder="tts-1" /></label>
-        <label>Giọng <input name="tts_voice" placeholder="alloy" /></label>
-        <label>API key đọc (Gemini: trống thì dùng key ở tab Model) <input name="tts_key" type="password" autocomplete="off" /></label>
-        <label class="check" id="tts_key_clear" hidden><input name="tts_key_clear" type="checkbox" /> Xóa key đã lưu</label>
-        <label>Giọng mẫu để clone (TTS local, 3–8 giây; chỉ dùng giọng bạn được phép) <input id="voice-clip" type="file" accept=".wav,.mp3,.flac,.ogg,.m4a" /></label>
+        <label class="check"><input name="tts_enabled" type="checkbox" /> Read replies aloud</label>
+        <button type="button" id="tts-local" class="border">Fill in local TTS</button>
+        <button type="button" id="tts-gemini" class="border">Fill in Gemini (cloud)</button>
+        <label>Speech API address (empty: the system voice) <input name="tts_url" type="url" /></label>
+        <label>Speech model <input name="tts_model" placeholder="tts-1" /></label>
+        <label>Voice <input name="tts_voice" placeholder="alloy" /></label>
+        <label>Speech API key (Gemini: empty uses the Model tab's key) <input name="tts_key" type="password" autocomplete="off" /></label>
+        <label class="check" id="tts_key_clear" hidden><input name="tts_key_clear" type="checkbox" /> Delete the saved key</label>
+        <label>Voice sample to clone (local TTS, 3–8 seconds; only voices you may use) <input id="voice-clip" type="file" accept=".wav,.mp3,.flac,.ogg,.m4a" /></label>
         <p id="voice-clip-note" role="status"></p>
       </div>
       <div role="tabpanel" id="panel-stt" aria-labelledby="tab-stt">
-        <label class="check"><input name="stt_enabled" type="checkbox" /> Nhấn giữ để nói</label>
-        <button type="button" id="stt-gemini" class="border">Điền sẵn Gemini (cloud)</button>
-        <label>Địa chỉ API nhận giọng <input name="stt_url" type="url" placeholder="http://127.0.0.1:8081/v1" /></label>
-        <label>Model nhận giọng <input name="stt_model" placeholder="whisper-1" /></label>
-        <label>Ngôn ngữ nói <input name="stt_language" placeholder="vi" /></label>
-        <label>API key nhận giọng (Gemini: trống thì dùng key ở tab Model) <input name="stt_key" type="password" autocomplete="off" /></label>
-        <label class="check" id="stt_key_clear" hidden><input name="stt_key_clear" type="checkbox" /> Xóa key đã lưu</label>
+        <label class="check"><input name="stt_enabled" type="checkbox" /> Push to talk</label>
+        <button type="button" id="stt-gemini" class="border">Fill in Gemini (cloud)</button>
+        <label>Transcription API address <input name="stt_url" type="url" placeholder="http://127.0.0.1:8081/v1" /></label>
+        <label>Transcription model <input name="stt_model" placeholder="whisper-1" /></label>
+        <label>Spoken language <input name="stt_language" placeholder="en" /></label>
+        <label>Transcription API key (Gemini: empty uses the Model tab's key) <input name="stt_key" type="password" autocomplete="off" /></label>
+        <label class="check" id="stt_key_clear" hidden><input name="stt_key_clear" type="checkbox" /> Delete the saved key</label>
       </div>
       <div role="tabpanel" id="panel-avatar" aria-labelledby="tab-avatar">
         <label>Avatar (.vrm) <input id="vrm-file" type="file" accept=".vrm" /></label>
       </div>
       <p id="settings-error" role="alert"></p>
       <div class="actions">
-        <button type="button" id="settings-cancel" class="border">Hủy</button>
-        <button type="submit">Lưu</button>
+        <button type="button" id="settings-cancel" class="border">Cancel</button>
+        <button type="submit">Save</button>
       </div>
     </form>
   </dialog>
 
   <dialog id="memory" aria-labelledby="memory-title">
-    <h1 id="memory-title">Trí nhớ</h1>
-    <label>Tìm <input id="memory-search" type="search" autocomplete="off" /></label>
+    <h1 id="memory-title">Memory</h1>
+    <label>Search <input id="memory-search" type="search" autocomplete="off" /></label>
     <p id="memory-note" role="status"></p>
-    <ul id="memory-list" aria-label="Những điều được ghi nhớ"></ul>
-    <button id="memory-more" type="button" class="border" hidden>Xem thêm</button>
+    <ul id="memory-list" aria-label="What is remembered"></ul>
+    <button id="memory-more" type="button" class="border" hidden>Show more</button>
     <div class="actions">
-      <button type="button" id="memory-clear" class="border">Xóa tất cả</button>
-      <button type="button" id="memory-close">Đóng</button>
+      <button type="button" id="memory-clear" class="border">Delete all</button>
+      <button type="button" id="memory-close">Close</button>
     </div>
   </dialog>
 
   <dialog id="persona" aria-labelledby="persona-title">
     <form id="persona-form">
-      <h1 id="persona-title">Nhân vật</h1>
-      <label>Đang dùng <select id="persona-select"></select></label>
-      <label>Tên <input id="persona-name" autocomplete="off" required /></label>
-      <label>Tính cách, cách nói chuyện <textarea id="persona-prompt" rows="7" maxlength="4000"></textarea></label>
-      <label>Đọc thành tiếng bằng <select id="persona-language">
-        <option value="">Đúng thứ tiếng đang hiển thị</option>
-        <option value="vi">Tiếng Việt</option>
-        <option value="en">Tiếng Anh</option>
-        <option value="ja">Tiếng Nhật</option>
-        <option value="zh">Tiếng Trung</option>
-        <option value="ko">Tiếng Hàn</option>
-        <option value="fr">Tiếng Pháp</option>
-      </select><small>Khác tiếng thì mỗi câu được model dịch trước khi đọc (tốn thêm lượt gọi).</small></label>
-      <label class="check"><input id="persona-touch" type="checkbox" /> Bấm vào nhân vật thì đáp lại (tốn một lượt gọi model, áp dụng ngay)</label>
+      <h1 id="persona-title">Character</h1>
+      <label>In use <select id="persona-select"></select></label>
+      <label>Name <input id="persona-name" autocomplete="off" required /></label>
+      <label>Personality and way of speaking <textarea id="persona-prompt" rows="7" maxlength="4000"></textarea></label>
+      <label>Read aloud in <select id="persona-language">
+        <option value="">The language shown</option>
+        <option value="vi">Vietnamese</option>
+        <option value="en">English</option>
+        <option value="ja">Japanese</option>
+        <option value="zh">Chinese</option>
+        <option value="ko">Korean</option>
+        <option value="fr">French</option>
+      </select><small>A different language means the model translates each sentence first (an extra call).</small></label>
+      <label class="check"><input id="persona-touch" type="checkbox" /> React when the character is clicked (one model call, applies at once)</label>
       <p id="persona-note" role="alert"></p>
       <div class="manage">
-        <button type="button" id="persona-add" class="border small">Thêm</button>
-        <button type="button" id="persona-delete" class="border small">Xóa</button>
+        <button type="button" id="persona-add" class="border small">Add</button>
+        <button type="button" id="persona-delete" class="border small">Delete</button>
       </div>
       <div class="actions">
-        <button type="button" id="persona-cancel" class="border">Hủy</button>
-        <button type="submit">Lưu và dùng</button>
+        <button type="button" id="persona-cancel" class="border">Cancel</button>
+        <button type="submit">Save and use</button>
       </div>
     </form>
   </dialog>
 
   <dialog id="chats" aria-labelledby="chats-title">
-    <h1 id="chats-title">Cuộc trò chuyện</h1>
-    <button type="button" id="chats-new" class="small">Cuộc mới</button>
+    <h1 id="chats-title">Conversations</h1>
+    <button type="button" id="chats-new" class="small">New chat</button>
     <p id="chats-note" role="status"></p>
-    <ul id="chats-list" aria-label="Các cuộc trò chuyện đã lưu"></ul>
+    <ul id="chats-list" aria-label="Saved conversations"></ul>
     <div class="actions">
-      <button type="button" id="chats-close">Đóng</button>
+      <button type="button" id="chats-close">Close</button>
     </div>
   </dialog>
 
   <dialog id="mcp" aria-labelledby="mcp-title">
-    <h1 id="mcp-title">Máy chủ MCP</h1>
-    <p>Mỗi máy chủ là một chương trình chạy trên máy bạn với quyền của bạn: chỉ thêm thứ bạn tin. Bật “Công cụ” để trợ lý dùng; lần gọi nào cũng hỏi bạn trước.</p>
+    <h1 id="mcp-title">MCP servers</h1>
+    <p>Each server is a program that runs on your computer with your rights: add only what you trust. Turn on “Tools” for the assistant to use them; every call asks you first.</p>
     <label>mcp.json <textarea id="mcp-source" rows="12" spellcheck="false" placeholder='{"mcpServers": {"ten": {"command": "npx", "args": ["-y", "goi-mcp"]}}}'></textarea></label>
     <p id="mcp-note" role="status"></p>
     <div class="actions">
-      <button type="button" id="mcp-close" class="border">Đóng</button>
-      <button type="button" id="mcp-save">Lưu và khởi động</button>
+      <button type="button" id="mcp-close" class="border">Close</button>
+      <button type="button" id="mcp-save">Save and start</button>
     </div>
   </dialog>
 

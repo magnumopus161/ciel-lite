@@ -34,7 +34,7 @@ fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
 /// config.json as written, with the key still encrypted.
 fn stored_config(app: &AppHandle) -> Result<Config, String> {
     match fs::read_to_string(config_path(app)?) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("config.json hỏng: {e}")),
+        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("config.json is broken: {e}")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
         Err(e) => Err(e.to_string()),
     }
@@ -111,7 +111,7 @@ async fn chat(
     // After `recall`, so the note is not remembered as something the user said.
     if let (Some(still), Some(last)) = (camera, messages.last_mut()) {
         images.push(camera_still(still)?);
-        last.content.push_str("\n(Ảnh cuối cùng gửi kèm là từ camera của người dùng, không phải màn hình.)");
+        last.content.push_str("\n(The last attached image is from the user's camera, not the screen.)");
     }
     let use_tools = use_tools && !automatic;
     // MCP servers start only once tools are switched on.
@@ -164,7 +164,7 @@ fn camera_still(url: String) -> Result<String, String> {
     if url.starts_with("data:image/jpeg;base64,") && url.len() < 2_000_000 {
         Ok(url)
     } else {
-        Err("ảnh camera không hợp lệ".into())
+        Err("invalid camera image".into())
     }
 }
 
@@ -238,7 +238,7 @@ fn main() {
             book_ask::book_remember
         ])
         .run(tauri::generate_context!())
-        .expect("không khởi động được ứng dụng");
+        .expect("the app could not start");
 }
 
 #[cfg(test)]

@@ -28,7 +28,7 @@ export function createTools(status: HTMLElement, onWait: () => void) {
     if (!pending) return;
     const { id } = pending;
     hide();
-    status.textContent = "Đang trả lời";
+    status.textContent = "Replying";
     try {
       await invoke("resolve_tool", { id, approved, file });
     } catch (error) {
@@ -41,9 +41,9 @@ export function createTools(status: HTMLElement, onWait: () => void) {
     // Tools were switched off while the model was still answering.
     if (!toggle.checked) return void resolve(false);
     const [heading, action] = {
-      read_file: ["Trợ lý muốn đọc một tệp", "Chọn tệp và gửi"],
-      open_url: ["Trợ lý muốn mở trang web", "Mở trang này"],
-      mcp: ["Trợ lý muốn dùng công cụ MCP", "Cho chạy"],
+      read_file: ["The assistant wants to read a file", "Choose file and send"],
+      open_url: ["The assistant wants to open a web page", "Open this page"],
+      mcp: ["The assistant wants to use an MCP tool", "Allow"],
     }[request.kind];
     title.textContent = heading;
     detail.textContent = request.detail;
@@ -52,7 +52,7 @@ export function createTools(status: HTMLElement, onWait: () => void) {
     approve.disabled = true;
     setTimeout(() => (approve.disabled = false), APPROVE_DELAY_MS);
     card.hidden = false;
-    status.textContent = "Đang chờ bạn duyệt";
+    status.textContent = "Waiting for your approval";
     onWait();
     deny.focus();
   }
@@ -71,12 +71,12 @@ export function createTools(status: HTMLElement, onWait: () => void) {
     const request = pending;
     if (!file || request?.kind !== "read_file") return;
     try {
-      if (file.size > MAX_FILE_BYTES) throw new Error("Tệp lớn hơn 100 KB.");
+      if (file.size > MAX_FILE_BYTES) throw new Error("The file is larger than 100 KB.");
       const content = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
       if (pending === request) await resolve(true, { name: file.name, content });
     } catch (error) {
       problem.textContent =
-        error instanceof TypeError ? "Tệp không phải văn bản UTF-8." : (error as Error).message;
+        error instanceof TypeError ? "The file is not UTF-8 text." : (error as Error).message;
     }
   });
 

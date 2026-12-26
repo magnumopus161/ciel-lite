@@ -3,7 +3,7 @@ const field = (form: HTMLFormElement, name: string) => form.elements.namedItem(n
 
 export function showKey(form: HTMLFormElement, name: string, stored: boolean) {
   field(form, name).value = "";
-  field(form, name).placeholder = stored ? "Đã lưu, để trống để giữ" : "";
+  field(form, name).placeholder = stored ? "Saved, leave empty to keep" : "";
   field(form, `${name}_clear`).checked = false;
   document.getElementById(`${name}_clear`)!.hidden = !stored;
 }

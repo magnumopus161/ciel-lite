@@ -33,7 +33,7 @@ export function initHandsFree({ answering, interrupt, submit, onError }: Host) {
 
   async function start(mine: number) {
     const config = await invoke<{ stt_enabled: boolean }>("get_voice_config");
-    if (!config.stt_enabled) throw new Error("hãy bật nhận giọng nói ở Cài đặt, tab Nghe");
+    if (!config.stt_enabled) throw new Error("turn on speech recognition in Settings, Listen tab");
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
@@ -59,21 +59,21 @@ export function initHandsFree({ answering, interrupt, submit, onError }: Host) {
       // Without barge-in the microphone is deaf while the assistant answers.
       if (answering() && !bargeIn.checked) {
         vad.reset();
-        return show("Đợi trả lời xong");
+        return show("Waiting for the reply to finish");
       }
-      if (state.textContent === "Đợi trả lời xong") show("Đang nghe");
+      if (state.textContent === "Waiting for the reply to finish") show("Listening");
       const event = vad.push(data);
       if (!event) return;
       if (event.type === "start") {
         if (answering()) interrupt();
-        show("Đang ghi lời bạn");
+        show("Recording what you say");
       } else {
-        show("Đang nghe");
+        show("Listening");
         if (event.type === "end") send(event.samples, mine);
       }
     };
     context.createMediaStreamSource(stream).connect(node);
-    show("Đang nghe");
+    show("Listening");
   }
 
   function send(samples: Float32Array, mine: number) {
@@ -84,7 +84,7 @@ export function initHandsFree({ answering, interrupt, submit, onError }: Host) {
         const text = await invoke<string>("transcribe", encodeWav(samples, RATE));
         if (mine === session && text) await submit(text);
       } catch (error) {
-        onError(`Không nhận được giọng nói: ${error}`);
+        onError(`Could not recognize speech: ${error}`);
       }
     });
   }
@@ -98,15 +98,15 @@ export function initHandsFree({ answering, interrupt, submit, onError }: Host) {
   function apply() {
     stop();
     options.hidden = !toggle.checked;
-    if (!toggle.checked) return show("Đang tắt");
+    if (!toggle.checked) return show("Off");
     const mine = session;
-    show("Đang mở micro");
+    show("Opening the microphone");
     start(mine).catch((error) => {
       if (mine !== session) return;
       toggle.checked = false;
       options.hidden = true;
-      show("Đang tắt");
-      onError(`Không bật được rảnh tay: ${error instanceof Error ? error.message : error}`);
+      show("Off");
+      onError(`Hands-free could not start: ${error instanceof Error ? error.message : error}`);
     });
   }
 

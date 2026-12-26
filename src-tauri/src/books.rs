@@ -198,10 +198,10 @@ pub fn with_db<T>(app: &AppHandle, run: impl FnOnce(&Db) -> rusqlite::Result<T>)
     if guard.is_none() {
         let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        *guard = Some(Db::open(&dir.join("books.db")).map_err(|e| format!("không mở được tủ sách: {e}"))?);
+        *guard = Some(Db::open(&dir.join("books.db")).map_err(|e| format!("cannot open the bookshelf: {e}"))?);
     }
-    let db = guard.as_ref().ok_or("tủ sách chưa mở")?;
-    run(db).map_err(|e| format!("lỗi tủ sách: {e}"))
+    let db = guard.as_ref().ok_or("the bookshelf is not open")?;
+    run(db).map_err(|e| format!("bookshelf error: {e}"))
 }
 
 /// Async, because building a window from a synchronous command deadlocks on Windows.
@@ -212,7 +212,7 @@ pub async fn open_reader(app: AppHandle) -> Result<(), String> {
         return window.set_focus().map_err(|e| e.to_string());
     }
     WebviewWindowBuilder::new(&app, "reader", WebviewUrl::App("reader.html".into()))
-        .title("Đọc sách")
+        .title("Book reader")
         .inner_size(1080.0, 760.0)
         .min_inner_size(520.0, 420.0)
         .build()
@@ -230,9 +230,9 @@ pub fn window_event(window: &Window, event: &WindowEvent) {
 /// The raw IPC body is the file; its percent-encoded name comes in a header.
 #[tauri::command]
 pub async fn book_import(app: AppHandle, request: ipc::Request<'_>) -> Result<BookInfo, String> {
-    let ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("thiếu dữ liệu sách".into()) };
+    let ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("no book data".into()) };
     if bytes.len() > MAX_BOOK_BYTES {
-        return Err("tệp sách lớn hơn 60 MB".into());
+        return Err("the book file is larger than 60 MB".into());
     }
     let name = request.headers().get("name").and_then(|v| v.to_str().ok()).unwrap_or_default();
     let name = percent_decode(name);
@@ -282,7 +282,7 @@ pub fn book_open(app: AppHandle, book: String) -> Result<Opened, String> {
 #[tauri::command]
 pub fn book_chapter(app: AppHandle, book: String, chapter: usize) -> Result<String, String> {
     let found = with_db(&app, |db| db.chapter(&book, chapter))?;
-    found.map(|(_, text, _)| text).ok_or_else(|| "không có chương này".into())
+    found.map(|(_, text, _)| text).ok_or_else(|| "there is no such chapter".into())
 }
 
 #[tauri::command]

@@ -1,4 +1,4 @@
-// The "Máy chủ MCP" dialog: edit mcp.json and see which tools came up.
+// The "MCP servers" dialog: edit mcp.json and see which tools came up.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -23,10 +23,10 @@ export function initMcp(onError: (message: string) => void) {
   $("mcp-close").addEventListener("click", () => dialog.close());
   save.addEventListener("click", async () => {
     save.disabled = true;
-    note.textContent = "Đang khởi động máy chủ…";
+    note.textContent = "Starting the servers…";
     try {
       const found = await invoke<string[]>("set_mcp_config", { source: source.value });
-      note.textContent = found.join("\n") || "Đã lưu. Không có máy chủ nào.";
+      note.textContent = found.join("\n") || "Saved. No servers.";
     } catch (error) {
       note.textContent = String(error);
     } finally {

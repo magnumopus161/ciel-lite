@@ -1,6 +1,6 @@
 // The reader window: one chapter at a time, ask about what is selected or on screen.
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { encodeWav } from "./audio";
+import { decodeRecording, encodeWav } from "./audio";
 import { initVoice } from "./voice";
 
 type BookInfo = { id: string; title: string };
@@ -94,7 +94,7 @@ $<HTMLInputElement>("file").addEventListener("change", async (event) => {
   const picker = event.target as HTMLInputElement;
   const file = picker.files?.[0];
   if (!file) return;
-  status.textContent = "Đang đọc và lập chỉ mục sách…";
+  status.textContent = "Reading and indexing the book…";
   try {
     const data = new Uint8Array(await file.arrayBuffer());
     const info = await invoke<BookInfo>("book_import", data, { headers: { name: encodeURIComponent(file.name) } });
@@ -110,7 +110,7 @@ chapters.addEventListener("change", () => showChapter(Number(chapters.value)).ca
 $("previous").addEventListener("click", () => showChapter(chapter - 1).catch(report));
 $("next").addEventListener("click", () => showChapter(chapter + 1).catch(report));
 $("remove").addEventListener("click", async () => {
-  if (!book || !confirm(`Xóa "${books.selectedOptions[0]?.text}" khỏi tủ sách? Tệp gốc vẫn còn.`)) return;
+  if (!book || !confirm(`Remove "${books.selectedOptions[0]?.text}" from the shelf? The original file stays.`)) return;
   await invoke("book_delete", { book }).catch(report);
   location.hash = "";
   location.reload();
@@ -131,7 +131,7 @@ function choose(next: Selected | null) {
   selected = next;
   $("chosen").hidden = !next;
   $("chosen-text").textContent = next
-    ? `Đang chọn: “${next.text.length > 90 ? `${next.text.slice(0, 90)}…` : next.text}”`
+    ? `Selected: “${next.text.length > 90 ? `${next.text.slice(0, 90)}…` : next.text}”`
     : "";
 }
 
@@ -164,11 +164,11 @@ question.addEventListener("focus", warm);
 // ---- asking ----
 
 async function ask(asking: string) {
-  if (!book) return report("Mở một cuốn sách trước đã.");
+  if (!book) return report("Open a book first.");
   const mine = ++asked;
   const speech = aloud.checked ? voice.reply() : null;
   if (!speech) voice.stop();
-  const shown = asking || (selected ? "Giải thích đoạn đã chọn" : "Giải thích đoạn đang đọc");
+  const shown = asking || (selected ? "Explain the selection" : "Explain what I am reading");
 
   const item = document.createElement("li");
   const heading = document.createElement("h2");
@@ -193,7 +193,7 @@ async function ask(asking: string) {
   const onToken = new Channel<string>();
   onToken.onmessage = (token) => {
     if (mine !== asked) return;
-    if (!answer) timing.textContent = `Chữ đầu sau ${((performance.now() - started) / 1000).toFixed(1)} giây`;
+    if (!answer) timing.textContent = `First words after ${((performance.now() - started) / 1000).toFixed(1)} s`;
     answer += token;
     body.textContent = answer;
     speech?.update(answer);
@@ -202,17 +202,17 @@ async function ask(asking: string) {
   try {
     const full = await invoke<string>("book_ask", { ask: request, onToken });
     if (mine !== asked) return;
-    body.textContent = full || "(không có nội dung)";
+    body.textContent = full || "(no content)";
     speech?.end(full);
     history.push([shown, full]);
     history.splice(0, history.length - 2);
     const keep = document.createElement("button");
     keep.type = "button";
-    keep.textContent = "Lưu vào trí nhớ";
+    keep.textContent = "Save to memory";
     keep.addEventListener("click", () => {
       keep.disabled = true;
       invoke("book_remember", { book: id, question: shown, answer: full }).then(
-        () => (keep.textContent = "Đã lưu"),
+        () => (keep.textContent = "Saved"),
         report,
       );
     });
@@ -220,7 +220,7 @@ async function ask(asking: string) {
     warmed = Date.now();
   } catch (error) {
     // A newer question cancels this one.
-    body.textContent = mine === asked ? String(error) : answer || "(đã dừng)";
+    body.textContent = mine === asked ? String(error) : answer || "(stopped)";
   }
 }
 
@@ -264,24 +264,25 @@ async function press() {
       void heard(new Blob(chunks));
     };
     recorder.start();
-    status.textContent = "Đang nghe, thả để hỏi";
+    status.textContent = "Listening, release to ask";
   } catch (error) {
     held = false;
-    report(`Không dùng được micro: ${error}`);
+    report(`Cannot use the microphone: ${error}`);
   }
 }
 
 async function heard(blob: Blob) {
-  status.textContent = "Đang nhận giọng nói";
+  status.textContent = "Recognizing speech";
   const context = new AudioContext({ sampleRate: 16000 });
   try {
-    const audio = await context.decodeAudioData(await blob.arrayBuffer());
+    const audio = await decodeRecording(blob, (data) => context.decodeAudioData(data));
+    if (!audio) return report("No sound recorded: hold the button while you speak");
     if (audio.duration < 0.3) return report("");
     const text = await invoke<string>("transcribe", encodeWav(audio.getChannelData(0), audio.sampleRate));
     status.textContent = "";
     if (text) await ask(text);
   } catch (error) {
-    report(`Không nhận được giọng nói: ${error}`);
+    report(`Could not recognize speech: ${error}`);
   } finally {
     void context.close();
   }
@@ -314,7 +315,7 @@ async function settings() {
   hold.hidden = !config.stt_enabled;
   const model = await invoke<string>("book_model");
   $("privacy").textContent =
-    `Sách lưu trên máy này. Khi bạn hỏi, chỉ đoạn chọn (hoặc đoạn đang đọc), phần xung quanh và vài trích đoạn liên quan được gửi tới ${model}.`;
+    `Books stay on this computer. When you ask, only the selection (or the passage on screen), its surroundings and a few related excerpts are sent to ${model}.`;
 }
 window.addEventListener("focus", () => void settings().catch(report));
 void settings().catch(report);

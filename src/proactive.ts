@@ -1,8 +1,8 @@
 // The assistant speaks first after a quiet stretch.
 
 const PROMPT =
-  "(Tin tự động, người dùng không gõ gì.) Người dùng im lặng đã lâu. Hãy mở lời một câu ngắn, tự nhiên, " +
-  "đúng tính cách của bạn, không lặp lại câu đã nói.";
+  "(Automatic message, the user typed nothing.) The user has been quiet for a while. Start a conversation with one short, natural sentence, " +
+  "in character, without repeating what you already said.";
 /** It gives up after this many unanswered openings, rather than talk to an empty room. */
 const MAX_UNANSWERED = 2;
 
@@ -26,7 +26,7 @@ export function initProactive(host: Host) {
     quietSince = Date.now();
     unanswered = 0;
     options.hidden = !toggle.checked;
-    state.textContent = toggle.checked ? "Đang bật" : "Đang tắt";
+    state.textContent = toggle.checked ? "On" : "Off";
   }
 
   minutes.value = localStorage.getItem("proactive-minutes") ?? "5";
@@ -44,7 +44,7 @@ export function initProactive(host: Host) {
     quietSince = Date.now();
     unanswered++;
     await host.nudge();
-    if (unanswered >= MAX_UNANSWERED) state.textContent = "Đang bật · chờ bạn trả lời";
+    if (unanswered >= MAX_UNANSWERED) state.textContent = "On · waiting for your answer";
   }, 5000);
 
   return {
@@ -53,7 +53,7 @@ export function initProactive(host: Host) {
     active() {
       quietSince = Date.now();
       unanswered = 0;
-      if (toggle.checked) state.textContent = "Đang bật";
+      if (toggle.checked) state.textContent = "On";
     },
   };
 }

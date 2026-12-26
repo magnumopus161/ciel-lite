@@ -120,7 +120,7 @@ const free = () => !send.disabled && !input.value && !voice.speaking() && !docum
 const proactive = initProactive({
   free,
   nudge: () =>
-    nudge(proactive.prompt, "(bạn mở lời)", false).catch((error) => addLine("error", String(error))),
+    nudge(proactive.prompt, "(you started the chat)", false).catch((error) => addLine("error", String(error))),
 });
 for (const event of ["keydown", "pointerdown"]) document.addEventListener(event, () => proactive.active());
 
@@ -133,7 +133,7 @@ async function sendMessage(text: string) {
   history.push({ role: "user", content: text });
   const reply = addLine("assistant", "…");
   let answer = "";
-  status.textContent = seeScreen.checked ? "Đang xem màn hình và trả lời" : "Đang trả lời";
+  status.textContent = seeScreen.checked ? "Looking at the screen" : "Replying";
   const react = createReactor(avatar);
   const onToken = new Channel<string>();
   onToken.onmessage = (token) => {
@@ -157,18 +157,18 @@ async function sendMessage(text: string) {
       onTool: tools.channel(),
     });
     const said = react(full, true);
-    reply.textContent = said || "(không có nội dung)";
+    reply.textContent = said || "(no content)";
     // Stopped before anything came: nothing to keep in the conversation.
     if (said) history.push({ role: "assistant", content: said });
     else history.pop();
     speech.end(said);
-    status.textContent = "Sẵn sàng";
+    status.textContent = "Ready";
   } catch (error) {
     reply.remove();
     history.pop();
     voice.stop();
     addLine("error", String(error));
-    status.textContent = "Lỗi";
+    status.textContent = "Error";
   } finally {
     tools.hide();
     avatar.setTalking(false);
@@ -263,12 +263,12 @@ function summarize() {
   const on = Array.from(features.querySelectorAll(".feature:has(:checked) strong"), (name) => name.textContent);
   const states = Array.from(features.querySelectorAll<HTMLElement>(".state"));
   // The switch already says off.
-  for (const state of states) state.hidden = /^đang tắt$/i.test(state.textContent ?? "");
-  const failed = states.some((state) => /lỗi|chưa cấu hình/i.test(state.textContent ?? ""));
+  for (const state of states) state.hidden = /^off$/i.test(state.textContent ?? "");
+  const failed = states.some((state) => /error|not set up/i.test(state.textContent ?? ""));
   active.textContent = failed
-    ? "Có chức năng báo lỗi, bấm Chức năng để xem"
+    ? "A feature reports a problem, open Features to see"
     : on.length
-      ? `Đang bật: ${on.join(", ")}`
+      ? `On: ${on.join(", ")}`
       : "";
   active.hidden = !active.textContent;
 }

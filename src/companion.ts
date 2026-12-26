@@ -23,8 +23,8 @@ type Host = {
 };
 
 const PROMPT =
-  "(Tin tự động, người dùng không gõ gì.) Màn hình vừa đổi. Nếu có điều đáng nói thì nói một câu ngắn. " +
-  "Nếu không, trả lời đúng [im lặng].";
+  "(Automatic message, the user typed nothing.) The screen just changed. If something is worth saying, say one short sentence. " +
+  "Otherwise answer exactly [silent].";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -52,9 +52,9 @@ function reportLayout(avatar: Host["avatar"]) {
 function setUpPerch(avatar: Host["avatar"]) {
   const toggle = $<HTMLInputElement>("perch");
   const state = $("perch-state");
-  const idle = "Thả gần mép cửa sổ";
+  const idle = "Drop near a window's edge";
   const apply = () => {
-    state.textContent = toggle.checked ? idle : "Đang tắt";
+    state.textContent = toggle.checked ? idle : "Off";
     void invoke("set_perch", { enabled: toggle.checked });
   };
   toggle.checked = localStorage.getItem("perch") !== "off";
@@ -63,7 +63,7 @@ function setUpPerch(avatar: Host["avatar"]) {
     apply();
   });
   void listen<boolean>("perch", (event) => {
-    if (toggle.checked) state.textContent = event.payload ? "Đang bám" : idle;
+    if (toggle.checked) state.textContent = event.payload ? "Sitting on a window" : idle;
     avatar.setSitting(event.payload);
   });
   apply();
@@ -74,7 +74,7 @@ function setUpObserve({ free, nudge }: Host) {
   const toggle = $<HTMLInputElement>("observe");
   const state = $("observe-state");
   const apply = () => {
-    state.textContent = toggle.checked ? "Đang theo dõi" : "Đang tắt";
+    state.textContent = toggle.checked ? "Watching" : "Off";
     void invoke("set_observe", { enabled: toggle.checked });
   };
   toggle.checked = false;
@@ -82,18 +82,18 @@ function setUpObserve({ free, nudge }: Host) {
   apply();
 
   void listen<string>("observe-error", (event) => {
-    if (toggle.checked) state.textContent = `Lỗi: ${event.payload}`;
+    if (toggle.checked) state.textContent = `Error: ${event.payload}`;
   });
   void listen("screen-changed", async () => {
     // Never talk over a chat in progress or a message being typed.
     if (!toggle.checked || !free()) return;
-    state.textContent = "Đang hỏi model…";
-    const time = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+    state.textContent = "Asking the model…";
+    const time = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     try {
-      await nudge(PROMPT, "(quan sát màn hình)", true, () => toggle.checked);
-      if (toggle.checked) state.textContent = `Đang theo dõi · hỏi model lúc ${time}`;
+      await nudge(PROMPT, "(watching the screen)", true, () => toggle.checked);
+      if (toggle.checked) state.textContent = `Watching · asked the model at ${time}`;
     } catch (error) {
-      if (toggle.checked) state.textContent = `Lỗi: ${error}`;
+      if (toggle.checked) state.textContent = `Error: ${error}`;
     }
   });
 }

@@ -137,3 +137,20 @@ export function takeSentences(text: string, from: number, final: boolean): { sen
   if (final) cut(text.length);
   return { sentences, next };
 }
+
+/** Below this a recording is a container header and nothing else. */
+const EMPTY_RECORDING_BYTES = 1000;
+
+/**
+ * Decodes a microphone recording; null when nothing was recorded. A button let go
+ * at once leaves a header the decoder rejects, which is not worth an error.
+ */
+export async function decodeRecording<T>(blob: Blob, decode: (data: ArrayBuffer) => Promise<T>): Promise<T | null> {
+  if (!blob.size) return null;
+  try {
+    return await decode(await blob.arrayBuffer());
+  } catch (error) {
+    if (blob.size < EMPTY_RECORDING_BYTES) return null;
+    throw error;
+  }
+}

@@ -1,4 +1,4 @@
-// The "Trí nhớ" dialog: see, search and delete what is remembered.
+// The "Memory" dialog: see, search and delete what is remembered.
 import { invoke } from "@tauri-apps/api/core";
 
 type Exchange = { id: number; user: string; reply: string; created_at: number };
@@ -7,7 +7,7 @@ type Listing = { summaries: Summary[]; exchanges: Exchange[] };
 
 const PAGE = 50;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const time = (ms: number) => new Date(ms).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+const time = (ms: number) => new Date(ms).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" });
 
 export function initMemory(onChanged: () => void) {
   const dialog = $<HTMLDialogElement>("memory");
@@ -21,7 +21,7 @@ export function initMemory(onChanged: () => void) {
 
   function disarm() {
     delete clear.dataset.armed;
-    clear.textContent = "Xóa tất cả";
+    clear.textContent = "Delete all";
   }
 
   async function remove(command: string, args: Record<string, unknown>) {
@@ -43,9 +43,9 @@ export function initMemory(onChanged: () => void) {
     body.textContent = text;
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = "Xóa";
+    button.textContent = "Delete";
     button.className = "border small";
-    button.setAttribute("aria-label", `Xóa ${title}: ${text.slice(0, 40)}`);
+    button.setAttribute("aria-label", `Delete ${title}: ${text.slice(0, 40)}`);
     button.addEventListener("click", onDelete);
     item.append(heading, body, button);
     return item;
@@ -58,17 +58,17 @@ export function initMemory(onChanged: () => void) {
       if (request !== latest) return; // a newer search is on its way
       list.replaceChildren(
         ...found.summaries.map((s) =>
-          row(`Tóm tắt phiên ${time(s.session)}`, s.text, () =>
+          row(`Session summary ${time(s.session)}`, s.text, () =>
             remove("memory_delete_summary", { session: s.session }),
           ),
         ),
         ...found.exchanges.map((e) =>
-          row(`Trò chuyện ${time(e.created_at * 1000)}`, `Bạn: ${e.user}\nTrả lời: ${e.reply}`, () =>
+          row(`Exchange ${time(e.created_at * 1000)}`, `You: ${e.user}\nReply: ${e.reply}`, () =>
             remove("memory_delete", { id: e.id }),
           ),
         ),
       );
-      note.textContent = list.childElementCount ? "" : "Không có gì được ghi nhớ.";
+      note.textContent = list.childElementCount ? "" : "Nothing is remembered.";
       more.hidden = found.exchanges.length < limit;
     } catch (error) {
       note.textContent = String(error);
@@ -94,7 +94,7 @@ export function initMemory(onChanged: () => void) {
   clear.addEventListener("click", () => {
     if (!clear.dataset.armed) {
       clear.dataset.armed = "true";
-      clear.textContent = "Bấm lần nữa để xóa hết";
+      clear.textContent = "Press again to delete everything";
       return;
     }
     disarm();

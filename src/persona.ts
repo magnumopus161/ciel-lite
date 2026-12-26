@@ -1,4 +1,4 @@
-// The "Nhân vật" dialog: edit character presets and pick the one in use.
+// The "Character" dialog: edit character presets and pick the one in use.
 import { invoke } from "@tauri-apps/api/core";
 
 export type Persona = { name: string; prompt: string; speak_language: string };
@@ -16,7 +16,7 @@ export function initPersona(onError: (message: string) => void, onChange: (activ
   const language = $<HTMLSelectElement>("persona-language");
   const remove = $<HTMLButtonElement>("persona-delete");
   const note = $("persona-note");
-  // Edited freely in the dialog; only "Lưu" writes it back.
+  // Edited freely in the dialog; only "Save" writes it back.
   let draft: Personas = { active: 0, list: [] };
 
   const current = () => draft.list[draft.active];
@@ -27,7 +27,7 @@ export function initPersona(onError: (message: string) => void, onChange: (activ
 
   function show() {
     select.replaceChildren(
-      ...draft.list.map((persona, index) => new Option(persona.name || "(chưa đặt tên)", String(index))),
+      ...draft.list.map((persona, index) => new Option(persona.name || "(unnamed)", String(index))),
     );
     select.value = String(draft.active);
     name.value = current().name;
@@ -43,11 +43,11 @@ export function initPersona(onError: (message: string) => void, onChange: (activ
     show();
   });
   name.addEventListener("input", () => {
-    select.options[draft.active].textContent = name.value || "(chưa đặt tên)";
+    select.options[draft.active].textContent = name.value || "(unnamed)";
   });
   $("persona-add").addEventListener("click", () => {
     keepEdits();
-    draft.list.push({ name: "Nhân vật mới", prompt: "", speak_language: "" });
+    draft.list.push({ name: "New character", prompt: "", speak_language: "" });
     draft.active = draft.list.length - 1;
     show();
     name.select();

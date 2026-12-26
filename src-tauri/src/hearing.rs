@@ -138,7 +138,7 @@ pub fn set_hearing(state: State<Enabled>, enabled: bool) {
 
 /// Captures until switched off. Everything but our own process tree is heard.
 fn listen(app: &AppHandle, enabled: &Enabled, collector: &mut Collector) -> Result<(), String> {
-    let failed = |e: wasapi::WasapiError| format!("không nghe được âm thanh máy: {e}");
+    let failed = |e: wasapi::WasapiError| format!("cannot hear the computer's audio: {e}");
     let format = WaveFormat::new(16, 16, SampleType::Int, RATE, 1, None);
     let mut client = AudioClient::new_application_loopback_client(std::process::id(), false).map_err(failed)?;
     let mode = StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 0 };

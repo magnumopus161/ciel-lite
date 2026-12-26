@@ -93,9 +93,9 @@ impl Connection {
             }
             other => other,
         }
-        .map_err(|e| format!("không chạy được {:?}: {e}", server.command))?;
-        let input = child.stdin.take().ok_or("thiếu stdin")?;
-        let output = child.stdout.take().ok_or("thiếu stdout")?;
+        .map_err(|e| format!("cannot run {:?}: {e}", server.command))?;
+        let input = child.stdin.take().ok_or("no stdin")?;
+        let output = child.stdout.take().ok_or("no stdout")?;
         let mut connection = Connection::new(input, BufReader::new(output));
         connection.child = Some(child);
         Ok(connection)
@@ -104,7 +104,7 @@ impl Connection {
     fn send(&mut self, message: Value) -> Result<(), String> {
         writeln!(self.input, "{message}")
             .and_then(|()| self.input.flush())
-            .map_err(|e| format!("máy chủ đã đóng: {e}"))
+            .map_err(|e| format!("the server closed: {e}"))
     }
 
     fn request(&mut self, method: &str, params: Value, timeout: Duration) -> Result<Value, String> {
@@ -114,7 +114,7 @@ impl Connection {
         let deadline = Instant::now() + timeout;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            let line = self.output.recv_timeout(left).map_err(|_| format!("không trả lời {method}"))?;
+            let line = self.output.recv_timeout(left).map_err(|_| format!("no answer to {method}"))?;
             // Servers sometimes print plain text to stdout; skip it.
             let Ok(mut reply) = serde_json::from_str::<Value>(&line) else { continue };
             if reply.get("method").is_some() {
@@ -162,7 +162,7 @@ impl Connection {
             .as_array()
             .into_iter()
             .flatten()
-            .map(|part| part["text"].as_str().unwrap_or("[phần không phải chữ]"))
+            .map(|part| part["text"].as_str().unwrap_or("[non-text part]"))
             .collect();
         let text: String = text.join("\n").chars().take(MAX_RESULT_CHARS).collect();
         if result["isError"].as_bool() == Some(true) {
@@ -200,7 +200,7 @@ impl Hub {
                 for tool in tools {
                     let Some(remote) = tool["name"].as_str() else { continue };
                     if self.tools.len() >= MAX_TOOLS {
-                        self.problems.push(format!("{server}: chỉ dùng {MAX_TOOLS} công cụ đầu tiên"));
+                        self.problems.push(format!("{server}: only the first {MAX_TOOLS} tools are used"));
                         break;
                     }
                     let mut name: String = format!("{}__{}", plain(server), plain(remote)).chars().take(60).collect();
@@ -253,7 +253,7 @@ impl Hub {
             .map(|server| {
                 let names: Vec<&str> =
                     self.tools.iter().filter(|t| t.server == *server).map(|t| t.remote.as_str()).collect();
-                format!("{server}: {} công cụ ({})", names.len(), names.join(", "))
+                format!("{server}: {} tools ({})", names.len(), names.join(", "))
             })
             .collect();
         lines.extend(self.problems.iter().cloned());
@@ -262,9 +262,9 @@ impl Hub {
 }
 
 fn parse(source: &str) -> Result<Config, String> {
-    let config: Config = serde_json::from_str(source).map_err(|e| format!("mcp.json không đúng: {e}"))?;
+    let config: Config = serde_json::from_str(source).map_err(|e| format!("mcp.json is invalid: {e}"))?;
     if let Some((name, _)) = config.servers.iter().find(|(_, s)| s.command.trim().is_empty()) {
-        return Err(format!("mcp.json: máy chủ {name} thiếu \"command\""));
+        return Err(format!("mcp.json: server {name} has no \"command\""));
     }
     Ok(config)
 }
@@ -300,7 +300,7 @@ impl Mcp {
 
     pub fn call(&self, server: &str, tool: &str, arguments: Value) -> Result<String, String> {
         let mut hub = self.hub();
-        let connection = hub.servers.get_mut(server).ok_or("máy chủ không còn chạy")?;
+        let connection = hub.servers.get_mut(server).ok_or("the server is no longer running")?;
         connection.call(tool, arguments)
     }
 

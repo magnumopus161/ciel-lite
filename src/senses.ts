@@ -29,19 +29,19 @@ export function startSenses({ free, nudge, addLine }: Host) {
     note.textContent = disclosure(stt, llm);
     return stt;
   }
-  const report = (error: unknown) => void (note.textContent = `Lỗi: ${error}`);
+  const report = (error: unknown) => void (note.textContent = `Error: ${error}`);
   void disclose().catch(report);
   // Settings are saved as the dialog closes; read them again just after.
   $("settings").addEventListener("close", () => setTimeout(() => void disclose().catch(report), 500));
 
   // Both are off on every start: listening is always a fresh choice.
   const senses = [
-    { toggle: hear, state: hearState, command: "set_hearing", on: "đang nghe" },
-    { toggle: events, state: eventsState, command: "set_desktop_events", on: "đang theo dõi" },
+    { toggle: hear, state: hearState, command: "set_hearing", on: "Listening" },
+    { toggle: events, state: eventsState, command: "set_desktop_events", on: "Watching" },
   ];
   for (const { toggle, state, command, on } of senses) {
     const apply = () => {
-      state.textContent = toggle.checked ? on : "đang tắt";
+      state.textContent = toggle.checked ? on : "Off";
       void invoke(command, { enabled: toggle.checked });
     };
     toggle.checked = false;
@@ -53,7 +53,7 @@ export function startSenses({ free, nudge, addLine }: Host) {
         if (toggle === hear && !stt.trim()) {
           toggle.checked = false;
           apply();
-          state.textContent = "chưa cấu hình STT (Cài đặt, tab Nghe)";
+          state.textContent = "Speech recognition is not set up (Settings, Listen tab)";
         }
       } catch (error) {
         report(error);
@@ -69,14 +69,14 @@ export function startSenses({ free, nudge, addLine }: Host) {
     const busy = !free() || $("talk").getAttribute("aria-pressed") === "true";
     if (!toggle.checked || busy || performance.now() - lastAsked < MIN_GAP_MS) return;
     lastAsked = performance.now();
-    state.textContent = "đang hỏi model…";
+    state.textContent = "Asking the model…";
     // Only a marker goes into history: sensed text must not reach a later turn that has tools.
-    const marker = sense === "heard" ? "(nghe âm thanh máy)" : "(sự kiện trên máy)";
+    const marker = sense === "heard" ? "(heard computer audio)" : "(desktop event)";
     try {
       await nudge(sensePrompt(sense, text), marker, false, () => toggle.checked);
-      state.textContent = toggle.checked ? on : "đang tắt";
+      state.textContent = toggle.checked ? on : "Off";
     } catch (error) {
-      state.textContent = toggle.checked ? `lỗi: ${error}` : "đang tắt";
+      state.textContent = toggle.checked ? `Error: ${error}` : "Off";
     }
   }
 
@@ -86,7 +86,7 @@ export function startSenses({ free, nudge, addLine }: Host) {
   });
   void listen<string>("hearing-error", (event) => {
     if (!hear.checked) return;
-    hearState.textContent = `lỗi, sẽ thử lại: ${event.payload}`;
+    hearState.textContent = `Error, will retry: ${event.payload}`;
     addLine("error", event.payload);
   });
 }

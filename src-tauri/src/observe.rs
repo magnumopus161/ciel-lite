@@ -103,7 +103,7 @@ pub fn set_observe(state: State<Enabled>, enabled: bool) {
 fn sample(window: &WebviewWindow) -> Result<Vec<Thumb>, String> {
     let position = window.outer_position().map_err(|e| e.to_string())?;
     let size = window.outer_size().map_err(|e| e.to_string())?;
-    let failed = |e: xcap::XCapError| format!("không chụp được màn hình: {e}");
+    let failed = |e: xcap::XCapError| format!("cannot capture the screen: {e}");
     Monitor::all()
         .map_err(failed)?
         .iter()

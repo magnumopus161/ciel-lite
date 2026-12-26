@@ -29,7 +29,7 @@ export function initCamera(onError: (message: string) => void) {
       if (mine !== session) return;
       stop();
       toggle.checked = false;
-      onError(`Không dùng được camera: ${error}`);
+      onError(`Cannot use the camera: ${error}`);
     }
   }
 

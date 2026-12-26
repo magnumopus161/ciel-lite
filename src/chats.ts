@@ -5,7 +5,7 @@ type Chat = { id: number; title: string; updated_at: number; exchanges: number }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const time = (seconds: number) =>
-  new Date(seconds * 1000).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+  new Date(seconds * 1000).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" });
 
 /** The conversation new messages belong to; 0 holds what was said before there were several. */
 export const currentChat = () => Number(localStorage.getItem("chat")) || 0;
@@ -17,7 +17,7 @@ export function initChats(host: { busy(): boolean; reload(): void }) {
 
   function open(id: number) {
     if (host.busy()) {
-      note.textContent = "Đang trả lời, đợi xong rồi đổi nhé.";
+      note.textContent = "A reply is in progress, switch when it is done.";
       return;
     }
     localStorage.setItem("chat", String(id));
@@ -38,18 +38,18 @@ export function initChats(host: { busy(): boolean; reload(): void }) {
   function row(chat: Chat) {
     const item = document.createElement("li");
     const heading = document.createElement("strong");
-    heading.textContent = chat.title + (chat.id === currentChat() ? " (đang mở)" : "");
+    heading.textContent = chat.title + (chat.id === currentChat() ? " (open)" : "");
     const detail = document.createElement("p");
-    detail.textContent = `${time(chat.updated_at)} · ${chat.exchanges} lượt`;
-    const remove = button("Xóa", `Xóa ${chat.title}`, async (self) => {
+    detail.textContent = `${time(chat.updated_at)} · ${chat.exchanges} exchanges`;
+    const remove = button("Delete", `Delete ${chat.title}`, async (self) => {
       // Deleting takes a second click.
       if (!self.dataset.armed) {
         self.dataset.armed = "true";
-        self.textContent = "Bấm lần nữa để xóa";
+        self.textContent = "Press again to delete";
         return;
       }
       if (host.busy()) {
-        note.textContent = "Đang trả lời, đợi xong rồi xóa nhé.";
+        note.textContent = "A reply is in progress, delete when it is done.";
         return;
       }
       try {
@@ -60,7 +60,7 @@ export function initChats(host: { busy(): boolean; reload(): void }) {
         note.textContent = String(error);
       }
     });
-    item.append(heading, detail, button("Mở", `Mở ${chat.title}`, () => open(chat.id)), remove);
+    item.append(heading, detail, button("Open", `Open ${chat.title}`, () => open(chat.id)), remove);
     return item;
   }
 
@@ -68,7 +68,7 @@ export function initChats(host: { busy(): boolean; reload(): void }) {
     try {
       const chats = await invoke<Chat[]>("memory_chats");
       list.replaceChildren(...chats.map(row));
-      note.textContent = chats.length ? "" : "Chưa có cuộc trò chuyện nào được lưu.";
+      note.textContent = chats.length ? "" : "No saved conversations yet.";
     } catch (error) {
       note.textContent = String(error);
     }

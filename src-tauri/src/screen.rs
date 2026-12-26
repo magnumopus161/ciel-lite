@@ -9,20 +9,20 @@ const JPEG_QUALITY: u8 = 75;
 
 /// One JPEG data URL per monitor. Nothing is written to disk.
 pub fn capture_all() -> Result<Vec<String>, String> {
-    let monitors = Monitor::all().map_err(|e| format!("không liệt kê được màn hình: {e}"))?;
+    let monitors = Monitor::all().map_err(|e| format!("cannot list the screens: {e}"))?;
     monitors
         .iter()
         .map(|monitor| {
             let shot = monitor
                 .capture_image()
-                .map_err(|e| format!("không chụp được màn hình: {e}"))?;
+                .map_err(|e| format!("cannot capture the screen: {e}"))?;
             to_data_url(shot)
         })
         .collect()
 }
 
 fn to_data_url(shot: RgbaImage) -> Result<String, String> {
-    let failed = |e: &dyn std::fmt::Display| format!("không nén được ảnh: {e}");
+    let failed = |e: &dyn std::fmt::Display| format!("cannot compress the image: {e}");
     let image = if shot.width().max(shot.height()) > MAX_SIDE {
         let scale = f64::from(MAX_SIDE) / f64::from(shot.width().max(shot.height()));
         let side = |length: u32| ((f64::from(length) * scale).round() as u32).max(1);

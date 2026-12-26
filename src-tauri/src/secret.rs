@@ -37,7 +37,7 @@ pub fn seal(key: &str) -> Result<String, String> {
     if key.is_empty() || key.starts_with(PREFIX) {
         return Ok(key.to_string());
     }
-    let sealed = dpapi(key.as_bytes(), true).ok_or("Windows không mã hóa được API key")?;
+    let sealed = dpapi(key.as_bytes(), true).ok_or("Windows could not encrypt the API key")?;
     Ok(format!("{PREFIX}{}", STANDARD.encode(sealed)))
 }
 
@@ -49,7 +49,7 @@ pub fn reveal(stored: &str) -> Result<String, String> {
         .ok()
         .and_then(|sealed| dpapi(&sealed, false))
         .and_then(|plain| String::from_utf8(plain).ok())
-        .ok_or_else(|| "không giải mã được API key đã lưu, hãy nhập lại trong Cài đặt".into())
+        .ok_or_else(|| "cannot decrypt the saved API key, enter it again in Settings".into())
 }
 
 fn server(url: &str) -> Option<String> {
@@ -66,7 +66,7 @@ pub fn update(typed: &str, stored: &str, clear: bool, old_url: &str, new_url: &s
         return Ok(String::new());
     }
     if !new_url.trim().is_empty() && server(old_url) != server(new_url) {
-        return Err("đã đổi máy chủ: nhập lại API key, hoặc đánh dấu \"Xóa key đã lưu\"".into());
+        return Err("the server changed: enter the API key again, or tick \"Delete the saved key\"".into());
     }
     seal(stored)
 }
@@ -96,7 +96,7 @@ pub fn migrate(path: &Path, fields: &[&str]) -> Result<(), String> {
         }
         let sealed = seal(key)?;
         if reveal(&sealed)? != key {
-            return Err("key mã hóa không đọc lại được".into());
+            return Err("the encrypted key cannot be read back".into());
         }
         value[field] = sealed.into();
         changed = true;

@@ -1,6 +1,6 @@
 // Text-to-speech with lip-sync, and push-to-talk speech-to-text.
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { encodeWav, mouthLevel, speakableText, takeSentences, voiceName, wavStream, type Pcm } from "./audio";
+import { decodeRecording, encodeWav, mouthLevel, speakableText, takeSentences, voiceName, wavStream, type Pcm } from "./audio";
 import { clearedKeys, showKey } from "./keys";
 import { type Shape, vowelShape } from "./visemes";
 
@@ -178,13 +178,13 @@ export function initVoice(
         if (failed) return void waiting--;
         try {
           if (audio) await play(audio, mine);
-          else await sayLocally(lang ? await invoke<string>("translate", { text, language: lang }) : text, lang || "vi", mine);
+          else await sayLocally(lang ? await invoke<string>("translate", { text, language: lang }) : text, lang || "en", mine);
           if (mine === turn) avatar.setMouth(null);
         } catch (error) {
           failed = true;
           if (mine !== turn) return;
           avatar.setMouth(null);
-          onError(`Không đọc được: ${error}`);
+          onError(`Could not read aloud: ${error}`);
         } finally {
           if (mine === turn) waiting--;
         }
@@ -221,13 +221,13 @@ export function initVoice(
   let limit = 0;
 
   function idle() {
-    talk.textContent = "Giữ để nói";
+    talk.textContent = "Hold to talk";
     talk.setAttribute("aria-pressed", "false");
   }
 
   async function toWav(blob: Blob) {
-    const audio = await context.decodeAudioData(await blob.arrayBuffer());
-    if (audio.duration < MIN_RECORDING_S) return null;
+    const audio = await decodeRecording(blob, (data) => context.decodeAudioData(data));
+    if (!audio || audio.duration < MIN_RECORDING_S) return null;
     const offline = new OfflineAudioContext(1, Math.ceil(audio.duration * STT_RATE), STT_RATE);
     const node = offline.createBufferSource();
     node.buffer = audio;
@@ -237,7 +237,7 @@ export function initVoice(
   }
 
   async function transcribe(chunks: Blob[]) {
-    status.textContent = "Đang nhận giọng nói";
+    status.textContent = "Recognizing speech";
     try {
       const wav = await toWav(new Blob(chunks));
       const text = wav && (await invoke<string>("transcribe", wav));
@@ -246,10 +246,10 @@ export function initVoice(
         input.value = input.value ? `${input.value} ${text}` : text;
         input.focus();
       }
-      status.textContent = "Sẵn sàng";
+      status.textContent = wav ? "Ready" : "No sound recorded: hold the button while you speak";
     } catch (error) {
-      status.textContent = "Lỗi";
-      onError(`Không nhận được giọng nói: ${error}`);
+      status.textContent = "Error";
+      onError(`Could not recognize speech: ${error}`);
     } finally {
       busy = false;
     }
@@ -278,13 +278,13 @@ export function initVoice(
       };
       recorder.start();
       limit = window.setTimeout(letGo, MAX_RECORDING_MS);
-      talk.textContent = "Đang nghe, thả để dừng";
+      talk.textContent = "Listening, release to stop";
       talk.setAttribute("aria-pressed", "true");
-      status.textContent = "Đang nghe";
+      status.textContent = "Listening";
     } catch (error) {
       held = false;
       busy = false;
-      onError(`Không dùng được micro: ${error}`);
+      onError(`Cannot use the microphone: ${error}`);
     }
   }
 
@@ -323,7 +323,7 @@ export function initVoice(
   const report = (error: unknown) => onError(String(error));
   const load = () => invoke<VoiceConfig>("get_voice_config").then(apply);
 
-  // One press fills a working cloud setup; nothing is saved until "Lưu".
+  // One press fills a working cloud setup; nothing is saved until "Save".
   const gemini = "https://generativelanguage.googleapis.com/v1beta";
   function preset(button: string, values: Record<string, string>) {
     $(button).addEventListener("click", () => {
@@ -342,22 +342,22 @@ export function initVoice(
   for (const id of ["tts-gemini", "tts-local"]) $(id).addEventListener("click", () => (field("tts_enabled").checked = true));
   $("stt-gemini").addEventListener("click", () => (field("stt_enabled").checked = true));
 
-  // A reference clip becomes a new voice on the server, used once "Lưu" is pressed.
+  // A reference clip becomes a new voice on the server, used once "Save" is pressed.
   const clip = $<HTMLInputElement>("voice-clip");
   const note = $("voice-clip-note");
   clip.addEventListener("change", async () => {
     const file = clip.files?.[0];
     if (!file) return;
     const name = voiceName(file.name);
-    note.textContent = "Đang clone giọng…";
+    note.textContent = "Cloning the voice…";
     try {
       const audio = Array.from(new Uint8Array(await file.arrayBuffer()));
       const [url, key] = [field("tts_url").value, field("tts_key").value];
       await invoke("clone_voice", { url, key, name, fileName: file.name, audio });
       field("tts_voice").value = name;
-      note.textContent = `Đã thêm giọng "${name}". Bấm Lưu để dùng.`;
+      note.textContent = `Added the voice "${name}". Press Save to use it.`;
     } catch (error) {
-      note.textContent = `Không clone được: ${error}`;
+      note.textContent = `Could not clone: ${error}`;
     }
     clip.value = "";
   });

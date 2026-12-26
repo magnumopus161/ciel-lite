@@ -82,13 +82,13 @@ fn toggle(app: &AppHandle) {
 }
 
 pub fn start(app: &mut App) -> tauri::Result<()> {
-    let label = format!("Hiện / ẩn ({HOTKEY_NAME})");
+    let label = format!("Show / hide ({HOTKEY_NAME})");
     let show = MenuItem::with_id(app, "toggle", &label, true, None::<&str>)?;
     // A debug build needs the dev server, so starting it with Windows would show nothing.
     let startup_label = if cfg!(debug_assertions) {
-        "Khởi động cùng Windows (chỉ bản release)"
+        "Start with Windows (release build only)"
     } else {
-        "Khởi động cùng Windows"
+        "Start with Windows"
     };
     let startup = CheckMenuItem::with_id(
         app,
@@ -99,7 +99,7 @@ pub fn start(app: &mut App) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &startup, &separator, &quit])?;
 
     let mut tray = TrayIconBuilder::new()
@@ -133,7 +133,7 @@ pub fn start(app: &mut App) -> tauri::Result<()> {
         let modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
         // SAFETY: a thread hotkey needs no window.
         if unsafe { RegisterHotKey(ptr::null_mut(), 1, modifiers, HOTKEY.into()) } == 0 {
-            let _ = show.set_text(format!("Hiện / ẩn ({HOTKEY_NAME} đang bị app khác dùng)"));
+            let _ = show.set_text(format!("Show / hide ({HOTKEY_NAME} is taken by another app)"));
             return;
         }
         // SAFETY: MSG is plain data that GetMessageW fills in.

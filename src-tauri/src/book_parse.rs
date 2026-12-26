@@ -36,10 +36,10 @@ pub fn parse(name: &str, bytes: &[u8], scratch: &Path) -> Result<Parsed, String>
         "txt" | "md" => Parsed { title: None, chapters: split_chapters(&paragraphs(&decode(bytes)?)) },
         "epub" => epub(bytes)?,
         "pdf" => Parsed { title: None, chapters: split_chapters(&paragraphs(&pdf(bytes, scratch)?)) },
-        _ => return Err("chỉ mở được .txt, .epub và .pdf".into()),
+        _ => return Err("only .txt, .epub and .pdf can be opened".into()),
     };
     if parsed.chapters.is_empty() {
-        return Err("không tìm thấy chữ nào trong sách (PDF dạng ảnh quét thì chưa đọc được)".into());
+        return Err("no text found in the book (scanned-image PDFs cannot be read yet)".into());
     }
     Ok(parsed)
 }
@@ -54,7 +54,7 @@ fn decode(bytes: &[u8]) -> Result<String, String> {
         [0xFE, 0xFF, rest @ ..] => Ok(utf16(rest, u16::from_be_bytes)),
         _ => std::str::from_utf8(bytes)
             .map(|s| s.trim_start_matches('\u{feff}').to_string())
-            .map_err(|_| "tệp chữ không phải UTF-8 hay UTF-16; hãy lưu lại dạng UTF-8".into()),
+            .map_err(|_| "the text file is not UTF-8 or UTF-16; save it as UTF-8".into()),
     }
 }
 
@@ -129,7 +129,7 @@ fn part_title(title: &str, part: usize) -> String {
     if part == 1 {
         title.to_string()
     } else {
-        format!("{title} (tiếp {part})")
+        format!("{title} (cont. {part})")
     }
 }
 
@@ -137,13 +137,13 @@ fn split_chapters(paragraphs: &[String]) -> Vec<Chapter> {
     let mut chapters = Vec::new();
     let starts: Vec<usize> = (0..paragraphs.len()).filter(|&i| heading(&paragraphs[i]).is_some()).collect();
     if starts.is_empty() {
-        push_chapter(&mut chapters, "Phần 1", paragraphs, PART_CHARS);
+        push_chapter(&mut chapters, "Part 1", paragraphs, PART_CHARS);
         for (n, chapter) in chapters.iter_mut().enumerate() {
-            chapter.title = format!("Phần {}", n + 1);
+            chapter.title = format!("Part {}", n + 1);
         }
         return chapters;
     }
-    push_chapter(&mut chapters, "Mở đầu", &paragraphs[..starts[0]], MAX_CHAPTER_CHARS);
+    push_chapter(&mut chapters, "Opening", &paragraphs[..starts[0]], MAX_CHAPTER_CHARS);
     for (n, &start) in starts.iter().enumerate() {
         let end = starts.get(n + 1).copied().unwrap_or(paragraphs.len());
         let title = heading(&paragraphs[start]).unwrap_or_default();
@@ -316,7 +316,7 @@ fn resolve(base: &str, href: &str) -> String {
 }
 
 fn epub(bytes: &[u8]) -> Result<Parsed, String> {
-    let bad = |what: &str| format!("EPUB hỏng: {what}");
+    let bad = |what: &str| format!("broken EPUB: {what}");
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| bad(&e.to_string()))?;
     let mut read = |name: &str| -> Result<String, String> {
         let file = zip.by_name(name).map_err(|e| bad(&format!("{name}: {e}")))?;
@@ -329,7 +329,7 @@ fn epub(bytes: &[u8]) -> Result<Parsed, String> {
             Token::Tag(name, false, a) if name == "rootfile" => attribute(a, "full-path"),
             _ => None,
         })
-        .ok_or_else(|| bad("thiếu rootfile"))?;
+        .ok_or_else(|| bad("no rootfile"))?;
     let opf = read(&opf_path)?;
     let (mut manifest, mut spine, mut title, mut in_title) = (HashMap::new(), Vec::new(), None, false);
     for token in tokens(&opf) {
@@ -355,13 +355,13 @@ fn epub(bytes: &[u8]) -> Result<Parsed, String> {
         let (heading, mut paragraphs) = xhtml(&read(&resolve(&opf_path, href))?);
         total += paragraphs.iter().map(String::len).sum::<usize>();
         if total > MAX_BOOK_TEXT {
-            return Err("sách quá lớn".into());
+            return Err("the book is too large".into());
         }
         // The heading is shown as the chapter title; do not repeat it as the first paragraph.
         if heading.is_some() && paragraphs.first() == heading.as_ref() {
             paragraphs.remove(0);
         }
-        let name = heading.unwrap_or_else(|| format!("Phần {}", chapters.len() + 1));
+        let name = heading.unwrap_or_else(|| format!("Part {}", chapters.len() + 1));
         push_chapter(&mut chapters, &name, &paragraphs, MAX_CHAPTER_CHARS);
     }
     Ok(Parsed { title, chapters })
@@ -388,8 +388,8 @@ fn run_extractor(path: &Path) -> Result<String, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("không chạy được bộ đọc PDF: {e}"))?;
-    let mut out = child.stdout.take().ok_or("không đọc được PDF")?;
+        .map_err(|e| format!("cannot run the PDF reader: {e}"))?;
+    let mut out = child.stdout.take().ok_or("cannot read the PDF")?;
     let reader = std::thread::spawn(move || {
         let mut text = String::new();
         out.read_to_string(&mut text).map(|_| text)
@@ -401,12 +401,12 @@ fn run_extractor(path: &Path) -> Result<String, String> {
         }
         if started.elapsed() > PDF_TIMEOUT {
             let _ = child.kill();
-            return Err("PDF này đọc quá lâu".into());
+            return Err("this PDF takes too long to read".into());
         }
         std::thread::sleep(Duration::from_millis(50));
     };
     let text = reader.join().ok().and_then(Result::ok);
-    text.filter(|_| status.success()).ok_or_else(|| "không trích được chữ từ PDF này".into())
+    text.filter(|_| status.success()).ok_or_else(|| "cannot extract text from this PDF".into())
 }
 
 /// The child process side: prints the text and exits with whether it worked.
@@ -442,7 +442,7 @@ mod tests {
     fn a_text_without_headings_is_cut_into_parts() {
         let chapters = txt(&format!("{}\n", "Một câu văn khá dài ở đây. ".repeat(10)).repeat(100));
         assert!(chapters.len() > 1);
-        assert_eq!(chapters[1].title, "Phần 2");
+        assert_eq!(chapters[1].title, "Part 2");
         assert!(chapters.iter().all(|c| c.text.chars().count() <= PART_CHARS));
     }
 
@@ -488,7 +488,7 @@ mod tests {
         ]);
         let parsed = epub(&book).unwrap();
         assert_eq!(parsed.title.as_deref(), Some("Đèn biển"));
-        assert_eq!(titles(&parsed.chapters), ["Chương một", "Phần 2"]);
+        assert_eq!(titles(&parsed.chapters), ["Chương một", "Part 2"]);
         assert_eq!(parsed.chapters[0].text, "Ông đi & về\nnhà.");
     }
 

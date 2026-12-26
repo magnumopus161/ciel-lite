@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { encodeWav, mouthLevel, speakableText, takeSentences, voiceName, wavStream } from "../src/audio.ts";
+import { decodeRecording, encodeWav, mouthLevel, speakableText, takeSentences, voiceName, wavStream } from "../src/audio.ts";
 
 test("mouth stays closed on silence and opens fully on loud audio", () => {
   assert.equal(mouthLevel(new Float32Array(256)), 0);
@@ -75,4 +75,14 @@ test("anything but PCM WAV is left to be decoded whole", () => {
 test("a clip's file name becomes an accepted voice name", () => {
   assert.equal(voiceName("Giọng của tôi (1).wav"), "Giọng của tôi 1");
   assert.equal(voiceName("__.wav"), "giong mau");
+});
+
+// A WebM recording stopped at once is only a container header, which the decoder rejects.
+test("a recording with no audio in it is nothing, not an error", async () => {
+  const reject = async () => {
+    throw new DOMException("Unable to decode audio data", "EncodingError");
+  };
+  assert.equal(await decodeRecording(new Blob([new Uint8Array(110)]), reject), null);
+  await assert.rejects(decodeRecording(new Blob([new Uint8Array(5000)]), reject), /EncodingError|decode/);
+  assert.equal(await decodeRecording(new Blob([]), async () => "audio"), null);
 });

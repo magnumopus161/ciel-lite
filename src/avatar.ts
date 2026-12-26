@@ -220,7 +220,7 @@ export function createAvatar(canvas: HTMLCanvasElement) {
     loader.register((parser) => new VRMLoaderPlugin(parser));
     const gltf = await loader.parseAsync(data, "");
     const next: VRM | undefined = gltf.userData.vrm;
-    if (!next) throw new Error("File không phải VRM.");
+    if (!next) throw new Error("The file is not a VRM.");
     VRMUtils.rotateVRM0(next);
     if (vrm) {
       scene.remove(vrm.scene);

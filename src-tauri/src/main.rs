@@ -12,6 +12,7 @@ mod memory;
 mod mood;
 mod observe;
 mod persona;
+mod recall;
 mod screen;
 mod secret;
 mod stop;
@@ -214,6 +215,7 @@ fn main() {
             memory::memory_delete,
             memory::memory_delete_summary,
             memory::memory_clear,
+            recall::recall_read,
             window::set_layout,
             window::set_perch,
             observe::set_observe,

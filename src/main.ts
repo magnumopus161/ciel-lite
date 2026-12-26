@@ -14,6 +14,7 @@ import "./features.css";
 import { currentChat, initChats } from "./chats";
 import { initHandsFree } from "./handsfree";
 import { initProactive } from "./proactive";
+import { initTouch } from "./touch";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Config = { base_url: string; model: string; api_key: string };
@@ -232,6 +233,11 @@ $<HTMLInputElement>("vrm-file").addEventListener("change", async (event) => {
 });
 
 startCompanion({ avatar, free, nudge });
+initTouch({
+  avatar,
+  free,
+  nudge: (prompt, label) => nudge(prompt, label, false).catch((error) => addLine("error", String(error))),
+});
 
 $("quit").addEventListener("click", () => getCurrentWindow().close());
 

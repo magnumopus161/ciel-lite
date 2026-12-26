@@ -29,3 +29,6 @@ summary { cursor: pointer; margin-bottom: 8px; }
 #tool-detail { max-height: 6em; overflow-y: auto; margin: 4px 0 8px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 #tool-problem { color: #ffb4b4; margin: 0 0 6px; }
 #tool-problem:empty { display: none; }
+#memory-list { list-style: none; margin: 0 0 8px; padding: 0; max-height: 55vh; overflow-y: auto; }
+#memory-list li { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid #55556a; }
+#memory-list p { margin: 2px 0 4px; white-space: pre-wrap; overflow-wrap: anywhere; }

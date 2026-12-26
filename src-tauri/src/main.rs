@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod llm;
+mod memory;
 mod screen;
 mod voice;
 mod tools;
@@ -38,14 +39,14 @@ fn set_config(app: AppHandle, config: Config) -> Result<(), String> {
 async fn chat(
     app: AppHandle,
     window: WebviewWindow,
-    messages: Vec<Message>,
+    mut messages: Vec<Message>,
     see_screen: bool,
     use_tools: bool,
     gate: State<'_, tools::Gate>,
     on_tool: Channel<tools::Request>,
     on_token: Channel<String>,
 ) -> Result<String, String> {
-    let config = get_config(app)?;
+    let config = get_config(app.clone())?;
     let images = if see_screen {
         // Keep our own window out of the capture.
         window.set_content_protected(true).map_err(|e| e.to_string())?;
@@ -59,7 +60,8 @@ async fn chat(
     } else {
         Vec::new()
     };
-    tools::converse(
+    let turn = memory::recall(&app, &mut messages);
+    let reply = tools::converse(
         &config,
         &messages,
         &images,
@@ -73,12 +75,15 @@ async fn chat(
             let _ = on_token.send(token.to_string());
         },
     )
-    .await
+    .await?;
+    memory::remember(&app, turn, &reply, &config);
+    Ok(reply)
 }
 
 fn main() {
     tauri::Builder::default()
         .manage(tools::Gate::default())
+        .manage(memory::State::default())
         .invoke_handler(tauri::generate_handler![
             get_config,
             set_config,
@@ -87,7 +92,12 @@ fn main() {
             voice::get_voice_config,
             voice::set_voice_config,
             voice::speak,
-            voice::transcribe
+            voice::transcribe,
+            memory::memory_history,
+            memory::memory_list,
+            memory::memory_delete,
+            memory::memory_delete_summary,
+            memory::memory_clear
         ])
         .run(tauri::generate_context!())
         .expect("không khởi động được ứng dụng");

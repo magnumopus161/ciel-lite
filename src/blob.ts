@@ -11,6 +11,8 @@ export type Frame = {
   feel: Record<Emotion, number>;
   yaw: number;
   pitch: number;
+  eyeYaw?: number;
+  eyePitch?: number;
   gesture: Pose;
   sit: number;
 };

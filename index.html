@@ -105,8 +105,8 @@
         <label class="check" id="stt_key_clear" hidden><input name="stt_key_clear" type="checkbox" /> Delete the saved key</label>
       </div>
       <div role="tabpanel" id="panel-avatar" aria-labelledby="tab-avatar">
-        <label>Avatar (Live2D Cubism ZIP, VRM, PNG, JPG or WebP) <input id="vrm-file" type="file" accept=".zip,.vrm,.png,.jpg,.jpeg,.webp" /></label>
-        <small>Live2D requires local Cubism Core and a ZIP with one .model3.json, its .moc3 and textures. Pictures use the flat preview.</small>
+        <label>Avatar (Live2D Cubism ZIP, Ciel 2D rig, VRM, PNG, JPG or WebP) <input id="vrm-file" type="file" accept=".zip,.ciel2d,.vrm,.png,.jpg,.jpeg,.webp" /></label>
+        <small>Cubism ZIP runs a real Live2D .moc3 model (requires local Cubism Core). Ciel 2D (.ciel2d) is a local layered 2D rig preview, not a Cubism model. Pictures use the flat preview.</small>
         <output id="avatar-state" for="vrm-file" aria-live="polite"></output>
       </div>
       <p id="settings-error" role="alert"></p>

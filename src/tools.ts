@@ -1,7 +1,8 @@
 // Approval card for tool calls the backend is holding. Only these buttons can approve one.
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { setupComputer } from "./computer";
 
-type ToolRequest = { id: number; kind: "open_url" | "read_file" | "mcp"; detail: string };
+type ToolRequest = { id: number; kind: "open_url" | "read_file" | "mcp" | "windows_ui"; detail: string };
 
 const MAX_FILE_BYTES = 100_000; // same limit as tools.rs
 const APPROVE_DELAY_MS = 600; // the card appears on its own, so ignore a click already under way
@@ -18,6 +19,9 @@ export function createTools(status: HTMLElement, onWait: () => void) {
   const deny = $<HTMLButtonElement>("tool-deny");
   const picker = $<HTMLInputElement>("tool-file");
   let pending: ToolRequest | undefined;
+  setupComputer(toggle, () => {
+    if (pending?.kind === "windows_ui") void resolve(false);
+  });
 
   function hide() {
     pending = undefined;
@@ -44,13 +48,16 @@ export function createTools(status: HTMLElement, onWait: () => void) {
       read_file: ["The assistant wants to read a file", "Choose file and send"],
       open_url: ["The assistant wants to open a web page", "Open this page"],
       mcp: ["The assistant wants to use an MCP tool", "Allow"],
+      windows_ui: ["Review Windows action", "Allow once"],
     }[request.kind];
     title.textContent = heading;
     detail.textContent = request.detail;
     problem.textContent = "";
     approve.textContent = action;
     approve.disabled = true;
-    setTimeout(() => (approve.disabled = false), APPROVE_DELAY_MS);
+    setTimeout(() => {
+      if (pending === request) approve.disabled = false;
+    }, APPROVE_DELAY_MS);
     card.hidden = false;
     status.textContent = "Waiting for your approval";
     onWait();

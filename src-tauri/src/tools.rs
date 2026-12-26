@@ -142,6 +142,10 @@ impl Turn {
         }
         if self.enabled {
             let mut tools = definitions();
+            #[cfg(windows)]
+            if let Some(definition) = crate::computer::definition() {
+                tools.as_array_mut().unwrap().push(definition);
+            }
             if let Some(list) = tools.as_array_mut() {
                 list.extend(self.offered.iter().cloned());
             }
@@ -221,6 +225,14 @@ async fn run(
     open: &impl Fn(&str) -> Result<(), String>,
 ) -> String {
     let outcome = match call.name.as_str() {
+        #[cfg(windows)]
+        "windows_ui" => match crate::computer::prepare(&call.arguments, endpoint) {
+            Ok((request, detail)) => match gate.wait("windows_ui", detail, ask).await {
+                Decision::Approve(None) => crate::computer::execute(request).await,
+                _ => Ok(DENIED.into()),
+            },
+            Err(error) => Err(error),
+        },
         "get_time" => Ok(chrono::Local::now().format("%Y-%m-%d %H:%M:%S (UTC%:z), %A").to_string()),
         "open_url" => match web_url(&call.arguments) {
             Ok(url) => match gate.wait("open_url", url.clone(), ask).await {
@@ -402,6 +414,18 @@ mod tests {
             },
         ));
         (result, asked, opened.into_inner())
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn windows_ui_is_absent_and_inert_until_selected() {
+        assert!(crate::computer::definition().is_none());
+        let (result, prompts, opened) = run_with(
+            &call("windows_ui", r#"{"action":"inspect"}"#),
+            || panic!("disabled tool requested approval"),
+        );
+        assert!(result.contains("off"));
+        assert!(prompts.is_empty() && opened.is_empty());
     }
 
     #[test]

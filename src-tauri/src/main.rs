@@ -2,6 +2,7 @@
 
 mod llm;
 mod memory;
+mod mood;
 mod observe;
 mod screen;
 mod tools;
@@ -81,7 +82,7 @@ async fn chat(
     )
     .await?;
     if let Some(turn) = turn {
-        memory::remember(&app, turn, &reply, &config);
+        memory::remember(&app, turn, &mood::strip(&reply), &config);
     }
     Ok(reply)
 }

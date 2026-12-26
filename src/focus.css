@@ -1,0 +1,12 @@
+﻿.focus-scroll { overflow-y: auto; min-height: 0; flex: 1; padding: 4px; }
+.focus-scroll section { text-align: center; background: var(--sunken); border-radius: 18px; padding: 16px 4px; }
+.focus-scroll h2 { font-size: 14px; margin: 20px 0 12px; }
+.focus-scroll section h2 { margin: 0; }
+#focus-time { font-size: 42px; font-variant-numeric: tabular-nums; margin: 6px 0 12px; }
+#focus-list { padding: 0; }
+#focus-list li { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+#focus-list label { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; flex: 1; margin: 0; overflow-wrap: anywhere; color: var(--ink); cursor: pointer; }
+#focus-list label:has(:checked) { text-decoration: line-through; color: var(--muted); }
+#focus-list time { grid-column: 2; color: var(--muted); }
+#focus-alert:not([hidden]) { position: absolute; inset: 8px 8px auto; z-index: 20; display: flex; align-items: center; gap: 8px; padding: 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 16px; }
+#focus-alert span { flex: 1; overflow-wrap: anywhere; max-height: 30vh; overflow: auto; }

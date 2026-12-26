@@ -1,12 +1,22 @@
 // Click-through regions, window perching and proactive observation.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { createReactor, readTags, type Emotion } from "./emotion";
+import type { GestureName } from "./gestures";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Rect = { x: number; y: number; width: number; height: number };
 
 type Host = {
-  avatar: { bounds(): Rect; setTalking(value: boolean): void };
+  avatar: {
+    bounds(): Rect;
+    anchor(): [number, number];
+    lookAt(x: number, y: number): void;
+    setSitting(value: boolean): void;
+    setTalking(value: boolean): void;
+    setEmotion(emotion: Emotion): void;
+    play(gesture: GestureName): void;
+  };
   history: Message[];
   historyLimit: number;
   send: HTMLButtonElement;
@@ -25,7 +35,6 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 function reportLayout(avatar: Host["avatar"]) {
   let sent = "";
   setInterval(() => {
-    const canvas = $("stage").getBoundingClientRect();
     const regions: Rect[] = document.querySelector("dialog[open]")
       ? [{ x: 0, y: 0, width: innerWidth, height: innerHeight }]
       : [
@@ -35,7 +44,7 @@ function reportLayout(avatar: Host["avatar"]) {
           }),
           avatar.bounds(),
         ];
-    const layout = { regions, anchor: [canvas.x + canvas.width / 2, canvas.bottom] };
+    const layout = { regions, anchor: avatar.anchor() };
     const next = JSON.stringify(layout);
     if (next === sent) return;
     sent = next;
@@ -43,7 +52,7 @@ function reportLayout(avatar: Host["avatar"]) {
   }, 200);
 }
 
-function setUpPerch() {
+function setUpPerch(avatar: Host["avatar"]) {
   const toggle = $<HTMLInputElement>("perch");
   const state = $("perch-state");
   const idle = "Thả gần mép cửa sổ";
@@ -58,6 +67,7 @@ function setUpPerch() {
   });
   void listen<boolean>("perch", (event) => {
     if (toggle.checked) state.textContent = event.payload ? "Đang bám" : idle;
+    avatar.setSitting(event.payload);
   });
   apply();
 }
@@ -93,9 +103,10 @@ function setUpObserve({ avatar, history, historyLimit, send, addLine, idle }: Ho
         onTool: new Channel(),
       });
       if (!toggle.checked) return;
-      if (reply.trim() && !reply.toLowerCase().includes(SILENT)) {
-        history.push({ role: "user", content: "(quan sát màn hình)" }, { role: "assistant", content: reply });
-        addLine("assistant", reply);
+      if (readTags(reply, true).text.trim() && !reply.toLowerCase().includes(SILENT)) {
+        const said = createReactor(avatar)(reply, true);
+        history.push({ role: "user", content: "(quan sát màn hình)" }, { role: "assistant", content: said });
+        addLine("assistant", said);
         avatar.setTalking(true);
         setTimeout(() => avatar.setTalking(false), 2000);
       }
@@ -111,6 +122,8 @@ function setUpObserve({ avatar, history, historyLimit, send, addLine, idle }: Ho
 
 export function startCompanion(host: Host) {
   reportLayout(host.avatar);
-  setUpPerch();
+  setUpPerch(host.avatar);
+  // Eyes follow the mouse even outside the window.
+  void listen<[number, number]>("cursor", (event) => host.avatar.lookAt(...event.payload));
   setUpObserve(host);
 }

@@ -170,6 +170,8 @@ struct Driver {
     press: Option<PhysicalPosition<i32>>,
     /// Target window and our horizontal offset from its left edge.
     perch: Option<(isize, f64)>,
+    /// Last cursor position sent to the UI, CSS pixels.
+    looked: (f64, f64),
 }
 
 impl Driver {
@@ -177,10 +179,15 @@ impl Driver {
         let cursor = self.window.cursor_position().ok()?;
         let position = self.window.outer_position().ok()?;
         let scale = self.window.scale_factor().ok()?;
+        let looked = ((cursor.x - f64::from(position.x)) / scale, (cursor.y - f64::from(position.y)) / scale);
+        // The webview hears nothing from outside the window, so tell the avatar where to look.
+        if looked != self.looked {
+            self.looked = looked;
+            let _ = self.window.emit("cursor", looked);
+        }
         let (over, anchor, perch_off) = {
             let layout = self.shared.0.lock().ok()?;
-            let x = (cursor.x - f64::from(position.x)) / scale;
-            let y = (cursor.y - f64::from(position.y)) / scale;
+            let (x, y) = looked;
             let anchor = (layout.anchor.0 * scale, layout.anchor.1 * scale);
             (hit(&layout.regions, x, y), anchor, layout.perch_off)
         };
@@ -240,6 +247,7 @@ pub fn start(app: &mut App) {
         was_down: false,
         press: None,
         perch: None,
+        looked: (0.0, 0.0),
     };
     std::thread::spawn(move || loop {
         std::thread::sleep(TICK);

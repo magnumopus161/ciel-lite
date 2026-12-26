@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { encodeWav, mouthLevel, speakableText, takeSentences } from "./audio";
 import { clearedKeys, showKey } from "./keys";
+import { type Shape, vowelShape } from "./visemes";
 
 type VoiceConfig = {
   tts_enabled: boolean;
@@ -17,7 +18,7 @@ type VoiceConfig = {
   tts_key_set: boolean;
   stt_key_set: boolean;
 };
-type Mouth = { setMouth(source: (() => number) | null): void };
+type Mouth = { setMouth(source: (() => number | Shape) | null): void };
 
 const STT_RATE = 16000;
 const MIN_RECORDING_S = 0.3;
@@ -66,6 +67,8 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
     const analyser = context.createAnalyser();
     analyser.fftSize = 1024;
     const samples = new Float32Array(analyser.fftSize);
+    const spectrum = new Float32Array(analyser.frequencyBinCount);
+    analyser.smoothingTimeConstant = 0.4; // vowels change quickly
     const node = context.createBufferSource();
     node.buffer = buffer;
     node.connect(analyser).connect(context.destination);
@@ -75,7 +78,8 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
       node.start();
       avatar.setMouth(() => {
         analyser.getFloatTimeDomainData(samples);
-        return mouthLevel(samples);
+        analyser.getFloatFrequencyData(spectrum);
+        return vowelShape(spectrum, context.sampleRate / analyser.fftSize, mouthLevel(samples));
       });
     });
   }

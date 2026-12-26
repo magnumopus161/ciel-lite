@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createAvatar } from "./avatar";
+import { createReactor } from "./emotion";
 import { initMemory } from "./memory";
 import { startCompanion } from "./companion";
 import { loadAvatar, saveAvatar } from "./store";
@@ -50,11 +51,13 @@ $("chat").addEventListener("submit", async (event) => {
   const reply = addLine("assistant", "…");
   let answer = "";
   status.textContent = seeScreen.checked ? "Đang xem màn hình và trả lời" : "Đang trả lời";
+  const react = createReactor(avatar);
   const onToken = new Channel<string>();
   onToken.onmessage = (token) => {
     answer += token;
-    reply.textContent = answer;
-    speech.update(answer);
+    const shown = react(answer, false);
+    reply.textContent = shown || "…";
+    speech.update(shown);
     log.scrollTop = log.scrollHeight;
     avatar.setTalking(true);
   };
@@ -68,9 +71,10 @@ $("chat").addEventListener("submit", async (event) => {
       automatic: false,
       onTool: tools.channel(),
     });
-    reply.textContent = full || "(không có nội dung)";
-    history.push({ role: "assistant", content: full });
-    speech.end(full);
+    const said = react(full, true);
+    reply.textContent = said || "(không có nội dung)";
+    history.push({ role: "assistant", content: said });
+    speech.end(said);
     status.textContent = "Sẵn sàng";
   } catch (error) {
     reply.remove();

@@ -355,6 +355,7 @@ async fn summarize(app: &AppHandle, config: &Config) -> Result<(), String> {
     };
     let reply = llm::stream_chat(config, &[request], &[], &mut crate::tools::Turn::default(), |_| {}).await?;
     // Reasoning models may prefix their thinking.
+    let reply = crate::mood::strip(&reply);
     let summary = clip(reply.rsplit("</think>").next().unwrap_or("").trim(), 1200);
     if summary.is_empty() {
         return Ok(());

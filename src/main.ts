@@ -54,7 +54,9 @@ function addLine(kind: "user" | "assistant" | "error", text: string) {
 const stopButton = $<HTMLButtonElement>("stop");
 
 /** Cuts off the voice and the reply being written. */
+let interruptions = 0;
 function interrupt() {
+  interruptions++;
   voice.stop();
   if (send.disabled) void invoke("stop_chat");
 }
@@ -85,6 +87,7 @@ const SILENT = "[im lặng]";
 async function nudge(prompt: string, label: string, seeScreen: boolean, keep: () => boolean = () => true) {
   send.disabled = true;
   stopButton.hidden = false;
+  const before = interruptions;
   try {
     const reply = await invoke<string>("chat", {
       messages: [...history.slice(-HISTORY_LIMIT), { role: "user", content: prompt }],
@@ -95,7 +98,8 @@ async function nudge(prompt: string, label: string, seeScreen: boolean, keep: ()
       automatic: true,
       onTool: new Channel(),
     });
-    if (!keep() || !reply.trim() || reply.toLowerCase().includes(SILENT)) return;
+    // Stopped by the user: do not then show and read what there was of it.
+    if (interruptions !== before || !keep() || !reply.trim() || reply.toLowerCase().includes(SILENT)) return;
     history.push({ role: "user", content: label }, { role: "assistant", content: reply });
     addLine("assistant", reply);
     avatar.setTalking(true);

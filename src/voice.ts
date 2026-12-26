@@ -35,11 +35,13 @@ export function initVoice(
 
   const context = new AudioContext();
   let turn = 0; // bumped by stop(), so late audio is dropped
+  let waiting = 0; // sentences of this turn still to be read
   let source: AudioBufferSourceNode | null = null;
   let utterance: SpeechSynthesisUtterance | null = null;
 
   function stop() {
     turn++;
+    waiting = 0;
     source?.stop();
     source = null;
     utterance = null;
@@ -57,12 +59,8 @@ export function initVoice(
       utterance.onstart = () => {
         if (mine === turn) avatar.setMouth(() => Math.abs(Math.sin(performance.now() * 0.012)));
       };
-      const spoken = utterance;
-      spoken.onend = spoken.onerror = () => {
-        if (utterance === spoken) utterance = null;
-        resolve();
-      };
-      speechSynthesis.speak(spoken);
+      utterance.onend = utterance.onerror = () => resolve();
+      speechSynthesis.speak(utterance);
     });
   }
 
@@ -77,10 +75,7 @@ export function initVoice(
     node.buffer = buffer;
     node.connect(analyser).connect(context.destination);
     await new Promise<void>((resolve) => {
-      node.onended = () => {
-        if (source === node) source = null;
-        resolve();
-      };
+      node.onended = () => resolve();
       source = node;
       node.start();
       avatar.setMouth(() => {
@@ -111,8 +106,10 @@ export function initVoice(
       // Both are reported when the sentence's turn to play comes.
       spoken.catch(() => {});
       audio?.catch(() => {});
+      waiting++;
       queue = queue.then(async () => {
-        if (mine !== turn || failed) return;
+        if (mine !== turn) return;
+        if (failed) return void waiting--;
         try {
           if (audio) await play(await audio, mine);
           else await sayLocally(await spoken, lang || "vi", mine);
@@ -122,6 +119,8 @@ export function initVoice(
           if (mine !== turn) return;
           avatar.setMouth(null);
           onError(`Không đọc được: ${error}`);
+        } finally {
+          if (mine === turn) waiting--;
         }
       });
     }
@@ -282,8 +281,8 @@ export function initVoice(
 
   idle();
   load().catch(report);
-  /** Sound is coming out right now. */
-  const speaking = () => source !== null || utterance !== null;
+  /** A reply is being read aloud. */
+  const speaking = () => waiting > 0;
 
   return { reply, stop, speaking };
 }

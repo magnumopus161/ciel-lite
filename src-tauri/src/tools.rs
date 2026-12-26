@@ -51,6 +51,19 @@ pub struct ToolCall {
     pub id: String,
     pub name: String,
     pub arguments: String,
+    /// Provider data that must go back with the call (Gemini's `thought_signature`).
+    pub extra: Option<Value>,
+}
+
+impl ToolCall {
+    /// The call as it is repeated to the model in the next round.
+    fn to_message(&self) -> Value {
+        let mut call = json!({ "id": self.id, "type": "function", "function": { "name": self.name, "arguments": self.arguments } });
+        if let Some(extra) = &self.extra {
+            call["extra_content"] = extra.clone();
+        }
+        call
+    }
 }
 
 /// Rebuilds tool calls from streamed `delta.tool_calls` fragments.
@@ -79,6 +92,9 @@ impl CallBuffer {
                 self.calls.len() - 1
             });
             let call = &mut self.calls[at].1;
+            if let Some(extra) = fragment.get("extra_content") {
+                call.extra = Some(extra.clone());
+            }
             if call.id.is_empty() {
                 call.id = id.into();
             }
@@ -273,10 +289,7 @@ pub async fn converse(
         if !turn.enabled || calls.is_empty() {
             break;
         }
-        let listed: Vec<Value> = calls
-            .iter()
-            .map(|c| json!({ "id": c.id, "type": "function", "function": { "name": c.name, "arguments": c.arguments } }))
-            .collect();
+        let listed: Vec<Value> = calls.iter().map(ToolCall::to_message).collect();
         turn.extra.push(json!({ "role": "assistant", "content": text, "tool_calls": listed }));
         for (n, call) in calls.iter().enumerate() {
             let result = if n < MAX_CALLS_PER_ROUND {
@@ -307,13 +320,23 @@ mod tests {
     use super::*;
 
     fn call(name: &str, arguments: &str) -> ToolCall {
-        ToolCall { id: "c1".into(), name: name.into(), arguments: arguments.into() }
+        ToolCall { id: "c1".into(), name: name.into(), arguments: arguments.into(), ..Default::default() }
     }
 
     fn calls_from(deltas: &[Value]) -> Vec<ToolCall> {
         let mut buffer = CallBuffer::default();
         deltas.iter().for_each(|d| buffer.push(d));
         buffer.finish()
+    }
+
+    #[test]
+    fn provider_data_on_a_call_is_sent_back_unchanged() {
+        // Gemini refuses the next round unless its thought signature comes back.
+        let extra = json!({ "google": { "thought_signature": "abc" } });
+        let calls = calls_from(&[json!([{ "index": 0, "id": "c1", "extra_content": extra,
+            "function": { "name": "get_time", "arguments": "{}" } }])]);
+        assert_eq!(calls[0].to_message()["extra_content"], extra);
+        assert!(call("get_time", "{}").to_message().get("extra_content").is_none());
     }
 
     /// Runs one call, answering every request with `decide`.

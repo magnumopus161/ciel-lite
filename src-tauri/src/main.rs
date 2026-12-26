@@ -18,6 +18,8 @@ mod screen;
 mod secret;
 mod stop;
 mod tools;
+#[cfg(windows)]
+mod computer;
 mod translate;
 mod voice;
 mod window;
@@ -209,6 +211,10 @@ fn main() {
             set_config,
             chat,
             tools::resolve_tool,
+            #[cfg(windows)]
+            computer::computer_windows,
+            #[cfg(windows)]
+            computer::computer_select,
             stop::stop_chat,
             translate::translate,
             mcp::get_mcp_config,

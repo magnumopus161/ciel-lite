@@ -1,0 +1,167 @@
+/* Windows control panel inside #features and the active stop bar inside #chat.
+   Uses style.css light-dark() tokens so both color schemes stay coherent. */
+
+.computer-panel {
+  --sel-bg: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0 0 10px 24px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--sunken);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  transition: border-color .15s, background-color .15s;
+}
+.computer-panel[data-active="true"] {
+  border-color: var(--sky);
+  background: color-mix(in srgb, var(--sky) 7%, var(--sunken));
+}
+
+.computer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.computer-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.computer-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.computer-badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--field-line);
+}
+.computer-badge[data-state="on"] {
+  border-color: var(--sky);
+  color: var(--sky);
+}
+.computer-badge[data-state="on"]::before {
+  background: var(--sky);
+}
+.computer-badge[data-state="error"] {
+  border-color: var(--danger);
+  background: var(--danger-surface);
+  color: var(--danger);
+}
+.computer-badge[data-state="error"]::before {
+  background: var(--danger);
+}
+
+.computer-note,
+.computer-detail {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.computer-detail:empty {
+  display: none;
+}
+
+.computer-field {
+  margin: 0;
+}
+.computer-panel select {
+  width: 100%;
+  max-width: 100%;
+}
+
+.computer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.computer-stop {
+  background: var(--danger-surface);
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
+.computer-stop:hover:not(:disabled) {
+  background: var(--danger);
+  color: var(--surface);
+}
+.computer-stop:disabled {
+  background: var(--surface);
+  color: var(--muted);
+  border-color: var(--line);
+}
+
+/* Main-window active indicator & emergency stop bar (inside #chat for click-through). */
+.computer-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 5px 5px 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--sky);
+  background: color-mix(in srgb, var(--sky) 10%, var(--sunken));
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.computer-bar-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sky);
+}
+.computer-bar-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.computer-bar-stop {
+  flex: none;
+  min-height: 26px;
+  padding: 0 11px;
+  font-size: 11.5px;
+  background: var(--danger-surface);
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
+.computer-bar-stop:hover:not(:disabled) {
+  background: var(--danger);
+  color: var(--surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .computer-panel {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .computer-panel,
+  .computer-bar,
+  .computer-badge,
+  .computer-stop,
+  .computer-bar-stop {
+    border-color: ButtonText;
+  }
+}

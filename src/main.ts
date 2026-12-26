@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createAvatar } from "./avatar";
+import { startCompanion } from "./companion";
 import { loadAvatar, saveAvatar } from "./store";
 
 type Message = { role: "user" | "assistant"; content: string };
@@ -103,6 +104,8 @@ $<HTMLInputElement>("vrm-file").addEventListener("change", async (event) => {
     addLine("error", String(error));
   }
 });
+
+startCompanion({ avatar, history, historyLimit: HISTORY_LIMIT, send, addLine });
 
 $("quit").addEventListener("click", () => getCurrentWindow().close());
 

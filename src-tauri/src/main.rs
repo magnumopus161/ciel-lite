@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod llm;
+mod observe;
 mod screen;
+mod window;
 
 use std::{fs, path::PathBuf};
 
@@ -62,7 +64,19 @@ async fn chat(
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_config, set_config, chat])
+        .setup(|app| {
+            window::start(app);
+            observe::start(app);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_config,
+            set_config,
+            chat,
+            window::set_layout,
+            window::set_perch,
+            observe::set_observe
+        ])
         .run(tauri::generate_context!())
         .expect("không khởi động được ứng dụng");
 }

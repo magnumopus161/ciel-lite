@@ -1,0 +1,5 @@
+{
+  "identifier": "reader",
+  "windows": ["reader"],
+  "permissions": ["core:default"]
+}

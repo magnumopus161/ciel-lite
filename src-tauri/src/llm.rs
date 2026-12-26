@@ -51,13 +51,13 @@ fn request_body(model: &str, messages: &[Message], images: &[String]) -> Value {
 
 /// Splits a byte stream into server-sent-event lines and returns the text deltas.
 #[derive(Default)]
-struct SseParser {
+pub(crate) struct SseParser {
     buffer: Vec<u8>,
     calls: CallBuffer,
 }
 
 impl SseParser {
-    fn push(&mut self, chunk: &[u8]) -> Result<Vec<String>, String> {
+    pub(crate) fn push(&mut self, chunk: &[u8]) -> Result<Vec<String>, String> {
         self.buffer.extend_from_slice(chunk);
         let mut tokens = Vec::new();
         while let Some(end) = self.buffer.iter().position(|&b| b == b'\n') {

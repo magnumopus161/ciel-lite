@@ -128,6 +128,15 @@ export function initVoice(avatar: Mouth, onError: (message: string) => void) {
     };
   }
 
+  // The reader window has no microphone or settings UI: only reading aloud, always on.
+  if (!talk) {
+    const load = () => invoke<VoiceConfig>("get_voice_config").then((c) => (config = { ...c, tts_enabled: true }));
+    load().catch((error) => onError(String(error)));
+    window.addEventListener("focus", () => void load());
+    document.addEventListener("keydown", (event) => event.key === "Escape" && stop());
+    return { reply, stop };
+  }
+
   // ---- push-to-talk ----
   let held = false;
   let busy = false;

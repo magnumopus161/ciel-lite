@@ -1,3 +1,5 @@
+@import "./checkbox.css";
+
 :root {
   color-scheme: light dark;
   --size: 19px;
@@ -5,6 +7,7 @@
   --paper: light-dark(#faf7f0, #1c1b19);
   --panel: light-dark(#f0ece2, #262521);
   --accent: light-dark(#4b5ea8, #b6c4ff);
+  --check-on: var(--accent); --check-on-ink: var(--paper); --check-off: var(--panel); --check-edge: light-dark(#7a756a, #8b877d);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -36,7 +39,8 @@ aside { display: flex; flex-direction: column; gap: .5rem; min-height: 0; paddin
 #question { flex: 1 1 100%; min-width: 0; }
 #ask button { flex: 1; }
 #hold { touch-action: none; }
-.check { display: flex; gap: .5rem; align-items: baseline; }
+.check { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); line-height: 1.45; cursor: pointer; }
+.check span { flex: 1; min-width: 0; }
 #privacy { margin: 0; font-size: 12px; opacity: .75; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 [hidden] { display: none !important; }

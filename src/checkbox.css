@@ -1,0 +1,32 @@
+/* Every checkbox in the app, both windows: a native checkbox drawn as a switch.
+   On and off differ by the knob's place, its size and a tick, not only by colour.
+   Each page sets --check-on, --check-off and --check-edge. */
+input[type=checkbox] {
+  appearance: none; position: relative; flex: none; width: 44px; height: 26px; margin: 0; padding: 0;
+  border: 1.5px solid var(--check-edge); border-radius: 999px; background: var(--check-off); cursor: pointer;
+  transition: background-color .18s, border-color .18s, box-shadow .18s;
+}
+/* The knob: small and grey when off, full size when on. */
+input[type=checkbox]::before {
+  content: ""; position: absolute; top: 2.5px; left: 2.5px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--check-edge); scale: .7; transition: translate .22s cubic-bezier(.2, .9, .3, 1.15), scale .22s, background-color .18s;
+}
+input[type=checkbox]::after {
+  content: ""; position: absolute; top: 6px; left: 27px; width: 5px; height: 9px;
+  border: solid var(--check-on); border-width: 0 2px 2px 0; rotate: 45deg; opacity: 0; transition: opacity .12s;
+}
+input[type=checkbox]:checked { background: var(--check-on); border-color: var(--check-on); }
+input[type=checkbox]:checked::before { background: var(--check-on-ink); translate: 18px; scale: 1; }
+input[type=checkbox]:checked::after { opacity: 1; transition-delay: .1s; }
+input[type=checkbox]:hover:not(:disabled) { box-shadow: 0 0 0 4px color-mix(in srgb, var(--check-on) 18%, transparent); }
+input[type=checkbox]:focus-visible { outline: 2px solid var(--check-on); outline-offset: 3px; }
+input[type=checkbox]:disabled { cursor: default; opacity: .45; }
+
+@media (prefers-reduced-motion: reduce) {
+  input[type=checkbox], input[type=checkbox]::before, input[type=checkbox]::after { transition: none; }
+}
+/* High contrast themes repaint backgrounds, so hand the control back to the system. */
+@media (forced-colors: active) {
+  input[type=checkbox] { appearance: auto; width: 18px; height: 18px; }
+  input[type=checkbox]::before, input[type=checkbox]::after { display: none; }
+}

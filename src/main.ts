@@ -16,6 +16,7 @@ import { initTabs } from "./tabs";
 import { clearedKeys, showKey } from "./keys";
 import { initPersona } from "./persona";
 import { initMcp } from "./mcp";
+import { initPlanner } from "./planner";
 import "./features.css";
 import "./focus";
 import { currentChat, initChats } from "./chats";
@@ -65,6 +66,7 @@ const stopButton = $<HTMLButtonElement>("stop");
 /** Cuts off the voice and the reply being written. */
 let interruptions = 0;
 function interrupt() {
+  if (planner.busy()) return planner.stop();
   interruptions++;
   voice.stop();
   if (send.disabled) void invoke("stop_chat");
@@ -332,6 +334,9 @@ startSenses({ free, nudge, addLine });
 
 // The switches live in their own sheet; the composer only says what is on.
 const features = $<HTMLDialogElement>("features");
+const planner = initPlanner(tools, send, status, currentChat, () => {
+  if (historyStale) void restoreHistory();
+});
 const active = $("active");
 function summarize() {
   const on = Array.from(features.querySelectorAll(".feature:has(:checked) strong"), (name) => name.textContent);

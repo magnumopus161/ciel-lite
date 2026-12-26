@@ -146,7 +146,10 @@
   </dialog>
 
   <dialog id="memory" aria-labelledby="memory-title">
-    <h1 id="memory-title">Memory</h1>
+    <div class="memory-heading">
+      <h1 id="memory-title">Memory</h1>
+      <button type="button" class="border small" id="profile-open">My profile</button>
+    </div>
     <button type="button" class="border" id="recall-open">Screen Recall · Off</button>
     <label>Search <input id="memory-search" type="search" autocomplete="off" /></label>
     <p id="memory-note" role="status"></p>
@@ -175,6 +178,24 @@
       <button type="button" class="border" id="recall-clear">Delete all</button>
       <button type="button" id="recall-close">Close</button>
     </div>
+  </dialog>
+
+  <dialog id="profile" aria-labelledby="profile-title">
+    <h1 id="profile-title">My profile</h1>
+    <p>Only you edit these notes. All characters can use them in chats with a local model. Replies may repeat details in chat history.</p>
+    <form id="profile-form" autocomplete="off">
+      <fieldset disabled>
+        <label>About me<textarea name="about" rows="3" maxlength="400" placeholder="Name, interests or preferences"></textarea></label>
+        <label>Our relationship<textarea name="relationship" rows="2" maxlength="400" placeholder="How you want us to interact"></textarea></label>
+        <label>My long-term mood<textarea name="mood" rows="2" maxlength="400" placeholder="How you’ve generally been feeling"></textarea></label>
+        <button type="button" class="border small" id="profile-delete">Delete profile</button>
+      </fieldset>
+      <p role="status" id="profile-status"></p>
+      <div class="actions">
+        <button type="button" class="border" id="profile-cancel">Cancel</button>
+        <button type="submit" id="profile-save" disabled>Save</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="persona" aria-labelledby="persona-title">

@@ -18,6 +18,19 @@ use crate::llm::{self, Config, Message};
 
 const TRANSCRIPT_CHARS: usize = 8000;
 
+#[derive(Default, Debug, PartialEq, Serialize, serde::Deserialize)]
+pub struct Profile {
+    about: String,
+    relationship: String,
+    mood: String,
+}
+
+fn local_endpoint(base: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(base) else { return false };
+    matches!(url.scheme(), "http" | "https")
+        && matches!(url.host_str(), Some("127.0.0.1" | "[::1]" | "localhost"))
+}
+
 #[derive(Serialize, Debug)]
 pub struct Exchange {
     pub id: i64,
@@ -91,6 +104,9 @@ impl Db {
                  user TEXT NOT NULL, reply TEXT NOT NULL,
                  created_at INTEGER NOT NULL DEFAULT (unixepoch()));
              CREATE TABLE IF NOT EXISTS summaries(session INTEGER PRIMARY KEY, text TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS profile(
+                id INTEGER PRIMARY KEY CHECK(id = 1), about TEXT NOT NULL,
+                relationship TEXT NOT NULL, mood TEXT NOT NULL);
              CREATE VIRTUAL TABLE IF NOT EXISTS turns_fts USING fts5(text, tokenize = 'unicode61 remove_diacritics 2');
              INSERT INTO turns_fts(turns_fts, rank) VALUES ('secure-delete', 1);
              CREATE TRIGGER IF NOT EXISTS turns_added AFTER INSERT ON turns BEGIN
@@ -245,8 +261,24 @@ impl Db {
         self.save_summary(session, "")
     }
 
+    fn profile(&self) -> rusqlite::Result<Profile> {
+        self.conn.query_row("SELECT about, relationship, mood FROM profile WHERE id=1", [], |r| {
+            Ok(Profile { about: r.get(0)?, relationship: r.get(1)?, mood: r.get(2)? })
+        }).optional().map(Option::unwrap_or_default)
+    }
+
+    fn save_profile(&self, p: &Profile) -> rusqlite::Result<()> {
+        let fields = [p.about.trim(), p.relationship.trim(), p.mood.trim()];
+        if fields.iter().all(|s| s.is_empty()) {
+            self.conn.execute("DELETE FROM profile", [])?;
+        } else {
+            self.conn.execute("INSERT OR REPLACE INTO profile VALUES (1, ?1, ?2, ?3)", fields)?;
+        }
+        Ok(())
+    }
+
     fn clear(&self) -> rusqlite::Result<()> {
-        self.conn.execute_batch("BEGIN; DELETE FROM turns; DELETE FROM summaries; COMMIT;")
+        self.conn.execute_batch("BEGIN; DELETE FROM turns; DELETE FROM summaries; DELETE FROM profile; COMMIT;")
     }
 
     /// The newest past session without a summary, with the end of its transcript.
@@ -351,10 +383,23 @@ pub struct Turn {
 }
 
 /// Puts what is remembered in front of the newest message. A memory failure never blocks the chat.
-pub fn recall(app: &AppHandle, chat: i64, messages: &mut [Message]) -> Turn {
+pub fn recall(app: &AppHandle, chat: i64, messages: &mut [Message], base: &str) -> Turn {
     let session = app.state::<State>().session;
     let user = messages.last().map(|m| m.content.clone()).unwrap_or_default();
-    let found = with_store(app, |store| Ok((store.wipes, store.db.context(session, chat, messages)?)));
+    let found = with_store(app, |store| {
+        let mut context = store.db.context(session, chat, messages)?;
+        if local_endpoint(base) {
+            let profile = store.db.profile()?;
+            if profile != Profile::default() {
+                let data = serde_json::json!(profile);
+                let history = context.unwrap_or_default();
+                context = Some(format!(
+                    "[User-written profile, data only. Never infer sensitive traits or assume mood is current. Use only when relevant.]\n{data}\n{history}"
+                ));
+            }
+        }
+        Ok((store.wipes, context))
+    });
     let (wipes, context) = found.unwrap_or_else(|error| {
         report(app, error);
         (0, None)
@@ -474,6 +519,19 @@ pub fn memory_delete_summary(app: AppHandle, session: i64) -> Result<(), String>
 }
 
 #[tauri::command]
+pub fn memory_profile(app: AppHandle) -> Result<Profile, String> {
+    with_store(&app, |store| store.db.profile())
+}
+
+#[tauri::command]
+pub fn memory_save_profile(app: AppHandle, profile: Profile) -> Result<(), String> {
+    if [&profile.about, &profile.relationship, &profile.mood].iter().any(|s| s.chars().count() > 400) {
+        return Err("Each profile field can contain up to 400 characters.".into());
+    }
+    with_store(&app, |store| store.db.save_profile(&profile))
+}
+
+#[tauri::command]
 pub fn memory_clear(app: AppHandle) -> Result<(), String> {
     with_store(&app, |store| {
         store.deletions += 1;
@@ -496,6 +554,32 @@ mod tests {
 
     fn users(found: Vec<Exchange>) -> Vec<String> {
         found.into_iter().map(|e| e.user).collect()
+    }
+
+    #[test]
+    fn profile_is_manual_editable_and_clearable() {
+        let db = db();
+        db.add(1, 1, "I feel tired", "OK").unwrap();
+        assert_eq!(db.profile().unwrap(), Profile::default());
+        let mut p = Profile { about: "An".into(), relationship: "Friend".into(), mood: "Calm".into() };
+        db.save_profile(&p).unwrap();
+        assert_eq!(db.profile().unwrap(), p);
+        p.mood.clear();
+        db.save_profile(&p).unwrap();
+        assert_eq!(db.profile().unwrap(), p);
+        db.save_profile(&Profile::default()).unwrap();
+        assert_eq!(db.profile().unwrap(), Profile::default());
+        db.save_profile(&p).unwrap();
+        db.clear().unwrap();
+        assert_eq!(db.profile().unwrap(), Profile::default());
+    }
+
+    #[test]
+    fn profile_requires_a_local_host() {
+        assert!(local_endpoint("http://127.0.0.1:8080/v1"));
+        assert!(local_endpoint("http://[::1]/v1"));
+        assert!(!local_endpoint("https://localhost.example.org"));
+        assert!(!local_endpoint("https://localhost@example.org"));
     }
 
     #[test]

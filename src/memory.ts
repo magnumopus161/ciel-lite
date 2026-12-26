@@ -10,6 +10,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const time = (ms: number) => new Date(ms).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" });
 
 export function initMemory(onChanged: () => void) {
+  initProfile();
   const dialog = $<HTMLDialogElement>("memory");
   const search = $<HTMLInputElement>("memory-search");
   const list = $<HTMLUListElement>("memory-list");
@@ -102,4 +103,75 @@ export function initMemory(onChanged: () => void) {
   });
   clear.addEventListener("blur", disarm);
   $("memory-close").addEventListener("click", () => dialog.close());
+}
+
+function initProfile() {
+  const dialog = $<HTMLDialogElement>("profile");
+  const form = $<HTMLFormElement>("profile-form");
+  const fields = form.querySelector("fieldset")!;
+  const save = $<HTMLButtonElement>("profile-save");
+  const cancel = $<HTMLButtonElement>("profile-cancel");
+  const remove = $<HTMLButtonElement>("profile-delete");
+  const status = $("profile-status");
+  let request = 0;
+
+  function lock(locked: boolean) {
+    fields.disabled = save.disabled = locked;
+  }
+
+  $("profile-open").addEventListener("click", async () => {
+    const current = ++request;
+    form.reset();
+    lock(true);
+    status.textContent = "Loading…";
+    dialog.showModal();
+    try {
+      const profile = await invoke<Record<string, string>>("memory_profile");
+      if (current !== request || !dialog.open) return;
+      form.querySelectorAll("textarea").forEach(field => field.value = profile[field.name] ?? "");
+      status.textContent = "";
+      lock(false);
+      form.querySelector("textarea")!.focus();
+    } catch (error) {
+      if (current === request) status.textContent = String(error);
+    }
+  });
+
+  async function persist(deleting: boolean) {
+    if (fields.disabled) return;
+    const profile: Record<string, string> = {};
+    form.querySelectorAll("textarea").forEach(field => {
+      profile[field.name] = deleting ? "" : field.value;
+    });
+    lock(true);
+    cancel.disabled = true;
+    status.textContent = "Saving…";
+    try {
+      await invoke("memory_save_profile", { profile });
+      dialog.close();
+    } catch (error) {
+      status.textContent = String(error);
+    } finally {
+      cancel.disabled = false;
+      lock(false);
+    }
+  }
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    void persist(false);
+  });
+  remove.addEventListener("click", () => {
+    if (remove.dataset.armed) return void persist(true);
+    remove.dataset.armed = "true";
+    remove.textContent = "Press again to delete profile";
+  });
+  remove.addEventListener("blur", () => {
+    delete remove.dataset.armed;
+    remove.textContent = "Delete profile";
+  });
+  dialog.addEventListener("cancel", event => {
+    if (cancel.disabled) event.preventDefault();
+  });
+  cancel.addEventListener("click", () => dialog.close());
 }

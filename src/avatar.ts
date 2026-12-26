@@ -33,6 +33,7 @@ export function createAvatar(canvas: HTMLCanvasElement) {
 
   let vrm: VRM | null = null;
   let talking = false;
+  let mouthSource: (() => number) | null = null;
   let last = 0;
 
   function resize() {
@@ -50,7 +51,7 @@ export function createAvatar(canvas: HTMLCanvasElement) {
     last = now;
     const t = now / 1000;
     const blink = t % 4 < 0.12 ? 1 : 0;
-    const open = talking ? Math.abs(Math.sin(t * 12)) : 0;
+    const open = mouthSource ? mouthSource() : talking ? Math.abs(Math.sin(t * 12)) : 0;
     if (vrm) {
       vrm.expressionManager?.setValue("blink", blink);
       vrm.expressionManager?.setValue("aa", open * 0.7);
@@ -98,6 +99,10 @@ export function createAvatar(canvas: HTMLCanvasElement) {
     load,
     setTalking(value: boolean) {
       talking = value;
+    },
+    /** Voice playback drives the mouth (0..1); null hands it back to setTalking. */
+    setMouth(source: (() => number) | null) {
+      mouthSource = source;
     },
   };
 }

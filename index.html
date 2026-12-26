@@ -21,6 +21,7 @@
       <div class="row">
         <label class="sr-only" for="message">Tin nhắn</label>
         <input id="message" autocomplete="off" placeholder="Nói gì đó…" />
+        <button id="talk" type="button" hidden>Giữ để nói</button>
         <button id="send" type="submit">Gửi</button>
       </div>
     </form>
@@ -33,6 +34,19 @@
       <label>Model <input name="model" /></label>
       <label>API key <input name="api_key" type="password" autocomplete="off" /></label>
       <label>Avatar (.vrm) <input id="vrm-file" type="file" accept=".vrm" /></label>
+      <details>
+        <summary>Giọng nói</summary>
+        <label class="check"><input name="tts_enabled" type="checkbox" /> Đọc câu trả lời</label>
+        <label>Địa chỉ API đọc (trống: giọng có sẵn của máy) <input name="tts_url" type="url" /></label>
+        <label>Model đọc <input name="tts_model" placeholder="tts-1" /></label>
+        <label>Giọng <input name="tts_voice" placeholder="alloy" /></label>
+        <label>API key đọc <input name="tts_key" type="password" autocomplete="off" /></label>
+        <label class="check"><input name="stt_enabled" type="checkbox" /> Nhấn giữ để nói</label>
+        <label>Địa chỉ API nhận giọng <input name="stt_url" type="url" placeholder="http://127.0.0.1:8081/v1" /></label>
+        <label>Model nhận giọng <input name="stt_model" placeholder="whisper-1" /></label>
+        <label>Ngôn ngữ nói <input name="stt_language" placeholder="vi" /></label>
+        <label>API key nhận giọng <input name="stt_key" type="password" autocomplete="off" /></label>
+      </details>
       <menu>
         <button type="button" id="settings-cancel">Hủy</button>
         <button type="submit">Lưu</button>

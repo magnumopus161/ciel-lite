@@ -2,6 +2,7 @@
 
 mod llm;
 mod screen;
+mod voice;
 
 use std::{fs, path::PathBuf};
 
@@ -62,7 +63,15 @@ async fn chat(
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_config, set_config, chat])
+        .invoke_handler(tauri::generate_handler![
+            get_config,
+            set_config,
+            chat,
+            voice::get_voice_config,
+            voice::set_voice_config,
+            voice::speak,
+            voice::transcribe
+        ])
         .run(tauri::generate_context!())
         .expect("không khởi động được ứng dụng");
 }

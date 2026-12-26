@@ -20,3 +20,7 @@ dialog h1 { font-size: 16px; margin: 0 0 8px; }
 dialog label { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
 menu { display: flex; justify-content: flex-end; gap: 6px; margin: 0; padding: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#talk { touch-action: none; }
+#talk[aria-pressed="true"] { background: #7a2630; }
+dialog label.check { flex-direction: row; gap: 6px; }
+summary { cursor: pointer; margin-bottom: 8px; }

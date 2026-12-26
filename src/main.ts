@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createAvatar } from "./avatar";
 import { loadAvatar, saveAvatar } from "./store";
+import { initVoice } from "./voice";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Config = { base_url: string; model: string; api_key: string };
@@ -18,6 +19,7 @@ const dialog = $<HTMLDialogElement>("settings");
 const settings = $<HTMLFormElement>("settings-form");
 const avatar = createAvatar($<HTMLCanvasElement>("stage"));
 const history: Message[] = [];
+const voice = initVoice(avatar, (message) => addLine("error", message));
 
 function addLine(kind: "user" | "assistant" | "error", text: string) {
   const item = document.createElement("li");
@@ -34,6 +36,7 @@ $("chat").addEventListener("submit", async (event) => {
   if (!text || send.disabled) return;
   input.value = "";
   send.disabled = true;
+  voice.stop();
   addLine("user", text);
   history.push({ role: "user", content: text });
   const reply = addLine("assistant", "…");
@@ -55,6 +58,7 @@ $("chat").addEventListener("submit", async (event) => {
     });
     reply.textContent = full || "(không có nội dung)";
     history.push({ role: "assistant", content: full });
+    void voice.speak(full);
     status.textContent = "Sẵn sàng";
   } catch (error) {
     reply.remove();

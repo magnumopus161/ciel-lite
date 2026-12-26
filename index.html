@@ -97,10 +97,11 @@
       </div>
       <div role="tabpanel" id="panel-stt" aria-labelledby="tab-stt">
         <label class="check"><input name="stt_enabled" type="checkbox" /> Push to talk</label>
+        <button type="button" id="stt-local" class="border">Fill in local Whisper</button>
         <button type="button" id="stt-gemini" class="border">Fill in Gemini (cloud)</button>
         <label>Transcription API address <input name="stt_url" type="url" placeholder="http://127.0.0.1:8081/v1" /></label>
         <label>Transcription model <input name="stt_model" placeholder="whisper-1" /></label>
-        <label>Spoken language <input name="stt_language" placeholder="en" /></label>
+        <label>Spoken language (vi, en, or leave blank for auto-detect) <input name="stt_language" placeholder="Auto-detect" /></label>
         <label>Transcription API key (Gemini: empty uses the Model tab's key) <input name="stt_key" type="password" autocomplete="off" /></label>
         <label class="check" id="stt_key_clear" hidden><input name="stt_key_clear" type="checkbox" /> Delete the saved key</label>
       </div>

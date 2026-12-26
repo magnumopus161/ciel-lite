@@ -323,7 +323,7 @@ export function initVoice(
   const report = (error: unknown) => onError(String(error));
   const load = () => invoke<VoiceConfig>("get_voice_config").then(apply);
 
-  // One press fills a working cloud setup; nothing is saved until "Save".
+  // Presets only change the form until "Save".
   const gemini = "https://generativelanguage.googleapis.com/v1beta";
   function preset(button: string, values: Record<string, string>) {
     $(button).addEventListener("click", () => {
@@ -340,7 +340,9 @@ export function initVoice(
   preset("stt-gemini", { stt_url: gemini, stt_model: "gemini-3.1-flash-lite", stt_key: "" });
   preset("tts-local", { tts_url: "http://127.0.0.1:8123/v1", tts_model: "vieneu-v3-turbo", tts_voice: "Mai Anh", tts_key: "" });
   for (const id of ["tts-gemini", "tts-local"]) $(id).addEventListener("click", () => (field("tts_enabled").checked = true));
-  $("stt-gemini").addEventListener("click", () => (field("stt_enabled").checked = true));
+  preset("stt-local", { stt_url: "http://127.0.0.1:8081/v1", stt_model: "whisper-1", stt_language: "", stt_key: "" });
+  $("stt-local").addEventListener("click", () => (field("stt_key_clear").checked = true));
+  for (const id of ["stt-gemini", "stt-local"]) $(id).addEventListener("click", () => (field("stt_enabled").checked = true));
 
   // A reference clip becomes a new voice on the server, used once "Save" is pressed.
   const clip = $<HTMLInputElement>("voice-clip");

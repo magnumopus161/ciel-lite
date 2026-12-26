@@ -1,0 +1,15 @@
+#live .live-scroll { overflow-y: auto; padding: 4px; overflow-wrap: anywhere; }
+#live .live-bar, #live fieldset, #live fieldset label { display: flex; align-items: center; gap: 10px; }
+#live .live-bar { justify-content: space-between; margin-bottom: 12px; }
+#live h1, #live fieldset label { margin: 0; }
+#live fieldset { border: 0; padding: 0; margin: 0 0 16px; }
+#live fieldset label { flex-direction: row; color: var(--ink); cursor: pointer; }
+#live input[type=radio] { width: 18px; height: 18px; accent-color: var(--sky); }
+#live form { margin-bottom: 16px; }
+#live form p, #live section > p { color: var(--muted); font-size: 12px; }
+#live [role=alert] { color: var(--danger); }
+#live h2 { font-size: 15px; }
+#live article, #live-compose { background: var(--sunken); border-radius: 16px; padding: 14px; margin-bottom: 10px; }
+#live article p, #live blockquote { white-space: pre-wrap; unicode-bidi: plaintext; margin: 6px 0 12px; user-select: text; }
+#live article button { background: var(--surface); }
+#live blockquote { border-left: 3px solid var(--sky); padding-left: 10px; }

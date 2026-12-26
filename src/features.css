@@ -6,7 +6,6 @@ dialog textarea { font: inherit; color: var(--ink); background: transparent; bor
 #chats-list { list-style: none; margin: 0 0 .5rem; padding: 0; max-height: 55vh; overflow-y: auto; }
 #chats-list li { margin-bottom: .5rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 #chats-list p { margin: .125rem 0 .25rem; }
-dialog select { font: inherit; color: var(--ink); background: var(--sunken); border: 1px solid var(--field-line); border-radius: .5rem; padding: .375rem .5rem; width: 100%; }
 #persona, #mcp { overflow-y: auto; }
 #persona-form { margin: 0; }
 .manage { display: flex; gap: 8px; margin-bottom: 8px; }

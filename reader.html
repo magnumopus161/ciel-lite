@@ -28,6 +28,14 @@
     <div id="progress" aria-hidden="true"></div>
   </header>
 
+  <section id="playback" aria-label="Read aloud" hidden>
+    <button id="read" class="primary" type="button">Read aloud</button>
+    <button id="back" type="button">Previous paragraph</button>
+    <button id="forward" type="button">Next paragraph</button>
+    <button id="stop" type="button">Stop</button>
+    <output id="reading">Local voice</output>
+    <button id="summarize" type="button">Summarize chapter</button>
+  </section>
   <main>
     <article id="page" tabindex="0" aria-label="Book page">
       <div class="sheet">
@@ -62,7 +70,6 @@
         <summary>Options and privacy</summary>
         <div class="options">
           <label class="check"><span>Read the answer aloud<small>Press Esc to stop</small></span><input id="aloud" type="checkbox" /></label>
-          <label class="check"><span>Summarize chapters ahead<small>Sends this and the next chapter, whole, to the model</small></span><input id="prepare" type="checkbox" /></label>
           <p id="privacy"></p>
         </div>
       </details>

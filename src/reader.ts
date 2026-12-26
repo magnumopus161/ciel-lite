@@ -1,3 +1,4 @@
+import { Narration } from "./narration";
 // The reader window: one chapter at a time, ask about what is selected or on screen.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { decodeRecording, encodeWav } from "./audio";
@@ -16,7 +17,7 @@ const status = $("status");
 const answers = $<HTMLOListElement>("answers");
 const question = $<HTMLInputElement>("question");
 const aloud = $<HTMLInputElement>("aloud");
-const prepare = $<HTMLInputElement>("prepare");
+const summary = $<HTMLButtonElement>("summarize");
 const hold = $<HTMLButtonElement>("hold");
 
 const report = (error: unknown) => void (status.textContent = String(error));
@@ -27,6 +28,73 @@ let chapter = 0;
 let selected: Selected | null = null;
 let asked = 0;
 const history: [string, string][] = [];
+
+const read = $<HTMLButtonElement>("read");
+let current: SpeechSynthesisUtterance | null = null;
+let marked: Element | undefined;
+const narration = new Narration((text, done, fail) => {
+  const synth = window.speechSynthesis;
+  const voices = synth?.getVoices().filter(v => v.localService);
+  const local = voices?.find(v => v.default) ?? voices?.[0];
+  if (!local) {
+    fail();
+    return report("No local voice available. Install a system voice and try again.");
+  }
+  const utterance = new SpeechSynthesisUtterance(text);
+  current = utterance;
+  utterance.voice = local;
+  utterance.lang = local.lang;
+  utterance.onend = done;
+  utterance.onerror = () => {
+    if (current !== utterance) return;
+    report("The local voice could not read this passage.");
+    fail();
+  };
+  synth.speak(utterance);
+}, () => {
+  current = null;
+  window.speechSynthesis?.cancel();
+}, renderReading);
+
+function renderReading() {
+  const { state, index, parts } = narration;
+  read.textContent = state === "Reading" ? "Pause" : state === "Paused" ? "Resume" : "Read aloud";
+  read.disabled = !parts.length;
+  $<HTMLButtonElement>("stop").disabled = state === "Ready";
+  $<HTMLButtonElement>("back").disabled = !parts.length || index === parts[0].index;
+  $<HTMLButtonElement>("forward").disabled = !parts.length || index === parts.at(-1)?.index;
+  $("reading").textContent = parts.length
+    ? state + " ? Paragraph " + (index + 1) + " of " + textBox.childElementCount
+    : "No readable text";
+  const next = textBox.children[index];
+  if (marked !== next) {
+    marked?.removeAttribute("aria-current");
+    marked = next;
+    if (parts.length && next) {
+      next.setAttribute("aria-current", "true");
+      next.scrollIntoView({ block: "nearest" });
+    }
+  }
+}
+
+read.onclick = () => {
+  if (narration.state === "Reading") return narration.stop(true);
+  if (!window.speechSynthesis) return report("Speech synthesis is unavailable on this device.");
+  voice.stop();
+  if (narration.state === "Ready") {
+    const visible = onScreen();
+    if (selected) narration.seek(selected.from);
+    else if (narration.index < visible.from || narration.index > visible.to) narration.seek(visible.from);
+  }
+  narration.play();
+};
+$("back").onclick = () => narration.move(-1);
+$("forward").onclick = () => narration.move(1);
+$("stop").onclick = () => narration.stop();
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") narration.stop();
+});
+window.addEventListener("pagehide", () => narration.stop());
 
 // ---- library and pages ----
 
@@ -39,6 +107,7 @@ async function listBooks() {
 
 async function openBook(id: string) {
   const opened = await invoke<Opened>("book_open", { book: id });
+  asked++;
   book = id;
   history.length = 0;
   answers.replaceChildren();
@@ -50,6 +119,8 @@ async function openBook(id: string) {
 
 async function showChapter(n: number, paragraph = 0) {
   if (!book || n < 0 || n >= chapters.options.length) return;
+  narration.stop();
+  if (window.speechSynthesis) voice.stop();
   const text = await invoke<string>("book_chapter", { book, chapter: n });
   chapter = n;
   chapters.value = String(n);
@@ -63,6 +134,8 @@ async function showChapter(n: number, paragraph = 0) {
       return p;
     }),
   );
+  $("playback").hidden = false;
+  narration.load(text.split("\n"), paragraph);
   if (paragraph) textBox.children[paragraph]?.scrollIntoView();
   else page.scrollTop = 0;
   $<HTMLButtonElement>("previous").disabled = n === 0;
@@ -70,7 +143,7 @@ async function showChapter(n: number, paragraph = 0) {
   location.hash = `book=${book}&chapter=${n + 1}`;
   savePosition();
   showProgress();
-  if (prepare.checked) summarize();
+
 }
 
 /** First and last paragraph visible on screen. */
@@ -158,14 +231,6 @@ function choose(next: Selected | null) {
     : "";
 }
 
-let warmed = 0;
-/** Opens the connection to the model ahead of a likely question. */
-function warm() {
-  if (Date.now() - warmed < 60_000) return;
-  warmed = Date.now();
-  void invoke("book_warm");
-}
-
 // Kept after focus moves to the question box; a click in the page clears it.
 document.addEventListener("selectionchange", () => {
   const selection = getSelection();
@@ -176,19 +241,22 @@ document.addEventListener("selectionchange", () => {
   const touched = Array.from(textBox.children).flatMap((p, i) => (range.intersectsNode(p) ? [i] : []));
   if (!touched.length) return;
   choose({ text, from: touched[0], to: touched[touched.length - 1] });
-  warm();
 });
 $("unchoose").addEventListener("click", () => {
   getSelection()?.removeAllRanges();
   choose(null);
 });
-question.addEventListener("focus", warm);
+
 
 // ---- asking ----
 
 async function ask(asking: string) {
   if (!book) return report("Open a book first.");
+  if (!confirm("Send your question, recent Q&A, nearby passages, summaries and related excerpts to " +
+      model + "?" + (aloud.checked ? " The configured voice service may also receive the answer." : ""))) return;
+  narration.stop();
   const mine = ++asked;
+  if (question.value.trim() === asking) question.value = "";
   const speech = aloud.checked ? voice.reply() : null;
   if (!speech) voice.stop();
   const shown = asking || (selected ? "Explain the selection" : "Explain what I am reading");
@@ -240,7 +308,7 @@ async function ask(asking: string) {
       );
     });
     item.append(keep);
-    warmed = Date.now();
+
   } catch (error) {
     // A newer question cancels this one.
     body.textContent = mine === asked ? String(error) : answer || "(stopped)";
@@ -251,19 +319,37 @@ $("ask").addEventListener("submit", (event) => {
   event.preventDefault();
   status.textContent = "";
   const text = question.value.trim();
-  question.value = "";
+
   void ask(text);
 });
 
-function summarize() {
-  if (book) void invoke("book_prepare", { book, chapter }).catch(report);
-}
-for (const box of [aloud, prepare]) {
-  box.checked = localStorage.getItem(box.id) === "1";
-  box.addEventListener("change", () => localStorage.setItem(box.id, box.checked ? "1" : "0"));
-}
-aloud.addEventListener("change", () => !aloud.checked && voice.stop());
-prepare.addEventListener("change", () => prepare.checked && summarize());
+summary.onclick = async () => {
+  if (!book) return;
+  const notice = "If no summary is saved, Ciel will send up to the first 24,000 characters of this chapter to " +
+    model + " and save the summary on this computer. Continue?";
+  if (!confirm(notice)) return;
+  const item = document.createElement("li");
+  const title = document.createElement("h2");
+  title.textContent = "Summary ? " + chapters.selectedOptions[0].text;
+  const body = document.createElement("p");
+  body.textContent = "Preparing summary?";
+  item.append(title, body);
+  answers.append(item);
+  answers.scrollTop = answers.scrollHeight;
+  summary.disabled = true;
+  try {
+    body.textContent = await invoke<string>("book_prepare", { book, chapter });
+  } catch (error) {
+    body.textContent = String(error);
+  } finally {
+    summary.disabled = false;
+  }
+};
+aloud.checked = localStorage.getItem("aloud") === "1";
+aloud.onchange = () => {
+  localStorage.setItem("aloud", aloud.checked ? "1" : "0");
+  if (!aloud.checked && narration.state !== "Reading") voice.stop();
+};
 
 // ---- spoken question, through the speech-to-text set up for the chat ----
 
@@ -273,8 +359,8 @@ let recorder: MediaRecorder | null = null;
 async function press() {
   if (held) return;
   held = true;
+  narration.stop();
   voice.stop();
-  warm();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const release = () => stream.getTracks().forEach((track) => track.stop());
@@ -301,6 +387,7 @@ async function heard(blob: Blob) {
     const audio = await decodeRecording(blob, (data) => context.decodeAudioData(data));
     if (!audio) return report("No sound recorded: hold the button while you speak");
     if (audio.duration < 0.3) return report("");
+    if (!confirm("Send this recording to the configured speech recognition service for transcription?")) return report("");
     const text = await invoke<string>("transcribe", encodeWav(audio.getChannelData(0), audio.sampleRate));
     status.textContent = "";
     if (text) await ask(text);
@@ -333,12 +420,13 @@ hold.addEventListener("keydown", (event) => {
 });
 hold.addEventListener("keyup", (event) => isHoldKey(event) && letGo());
 
+let model = "the configured model service";
 async function settings() {
   const config = await invoke<{ stt_enabled: boolean }>("get_voice_config");
   hold.hidden = !config.stt_enabled;
-  const model = await invoke<string>("book_model");
+  model = await invoke<string>("book_model");
   $("privacy").textContent =
-    `Books stay on this computer. When you ask, only the selection (or the passage on screen), its surroundings and a few related excerpts are sent to ${model}.`;
+    `Read aloud uses a local system voice. Questions and summaries may send book text to ${model}. Voice questions and spoken answers may use external speech services.`;
 }
 window.addEventListener("focus", () => void settings().catch(report));
 void settings().catch(report);

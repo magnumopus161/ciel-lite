@@ -179,3 +179,17 @@ summary:hover { color: var(--ink); }
 
 /* No book yet: nothing to pick or delete. */
 header select:empty, body:has(#books:empty) #remove { visibility: hidden; }
+#playback:not([hidden]) {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 8px 20px; background: var(--desk); border-bottom: 1px solid var(--line);
+}
+#playback button { font-size: 13px; padding: 6px 12px; min-height: 36px; }
+#reading { color: var(--muted); font-size: 13px; }
+#summarize { margin-inline-start: auto; }
+#text p[aria-current] {
+  background: var(--sunken); box-shadow: -4px 0 var(--sky);
+  outline: 4px solid var(--sunken); outline-offset: -1px;
+}
+@media (max-width: 720px) {
+  #playback:not([hidden]) { padding: 6px 10px; max-height: 24vh; overflow: auto; }
+}

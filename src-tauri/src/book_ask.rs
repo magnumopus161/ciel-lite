@@ -4,7 +4,7 @@
 use std::{
     pin::Pin,
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicU64, Ordering},
         OnceLock,
     },
     time::Duration,
@@ -17,7 +17,7 @@ use futures_util::{
 use reqwest::{Client, RequestBuilder};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::{ipc::Channel, AppHandle, Manager, State};
+use tauri::{ipc::Channel, AppHandle, State};
 
 use crate::{
     books::{with_db, Db},
@@ -41,11 +41,7 @@ const NAMED_CHARS: usize = 3000;
 const HEDGE: Duration = Duration::from_millis(1500);
 const FIRST_TOKEN_LIMIT: Duration = Duration::from_secs(30);
 
-/// Chapters shorter than this are not worth a summary.
-const SUMMARY_MIN_CHARS: usize = 1500;
 const SUMMARY_MAX_CHARS: usize = 24_000;
-/// Free cloud tiers allow only a few requests a minute.
-const SUMMARY_PAUSE: Duration = Duration::from_secs(15);
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -287,7 +283,6 @@ pub async fn stream(
 pub struct Asking {
     /// Bumped by each question, so an older reply stops streaming.
     newest: AtomicU64,
-    summarizing: AtomicBool,
 }
 
 #[tauri::command]
@@ -330,42 +325,32 @@ pub fn book_model(app: AppHandle) -> Result<String, String> {
     Ok(format!("{} ({})", url.host_str().unwrap_or_default(), config.model))
 }
 
-/// Summarizes the chapter being read and the next one, slowly, in the background.
-/// Only called when the reader has ticked the box: it sends whole chapters.
+/// Only the requested chapter may be sent. Reuse prior summaries offline.
 #[tauri::command]
-pub async fn book_prepare(
-    app: AppHandle,
-    book: String,
-    chapter: usize,
-    asking: State<'_, Asking>,
-) -> Result<(), String> {
-    if asking.summarizing.swap(true, Ordering::SeqCst) {
-        return Ok(());
+pub async fn book_prepare(app: AppHandle, book: String, chapter: usize) -> Result<String, String> {
+    let (_, text, cached) = with_db(&app, |db| db.chapter(&book, chapter))?
+        .ok_or("Chapter not found")?;
+    if let Some(summary) = cached.filter(|s| !s.trim().is_empty()) {
+        return Ok(summary);
     }
-    let result = prepare(&app, &book, chapter).await;
-    app.state::<Asking>().summarizing.store(false, Ordering::SeqCst);
-    result
-}
-
-async fn prepare(app: &AppHandle, book: &str, chapter: usize) -> Result<(), String> {
+    if text.trim().is_empty() {
+        return Err("This chapter has no text.".into());
+    }
     let config = crate::load_config(&app)?;
-    for n in [chapter, chapter + 1] {
-        let Some((_, text, None)) = with_db(app, |db| db.chapter(book, n))? else { continue };
-        if text.chars().count() < SUMMARY_MIN_CHARS {
-            continue;
-        }
-        let messages = [
-            json!({ "role": "system", "content": SYSTEM }),
-            json!({ "role": "user", "content": format!(
-                "{}\nSummarize the chapter above in English in at most 80 words: events, characters, main points.",
-                data("A book chapter", &clip(&text, SUMMARY_MAX_CHARS))
-            ) }),
-        ];
-        let summary = stream(&config, &messages, || true, |_| {}).await?;
-        with_db(app, |db| db.save_summary(book, n, &clip(summary.trim(), 1500)))?;
-        tokio::time::sleep(SUMMARY_PAUSE).await;
+    let messages = [
+        json!({ "role": "system", "content": SYSTEM }),
+        json!({ "role": "user", "content": format!(
+            "{}\nSummarize the text above in English in at most 80 words. Cover key events or main points.",
+            data("A book chapter", &clip(&text, SUMMARY_MAX_CHARS))
+        ) }),
+    ];
+    let summary = stream(&config, &messages, || true, |_| {}).await?;
+    let summary = clip(summary.trim(), 1500);
+    if summary.is_empty() {
+        return Err("The model returned no summary.".into());
     }
-    Ok(())
+    with_db(&app, |db| db.save_summary(&book, chapter, &summary))?;
+    Ok(summary)
 }
 
 /// Puts one question and answer into chat memory, only when the reader asks.

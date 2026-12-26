@@ -169,10 +169,6 @@ fn camera_still(url: String) -> Result<String, String> {
 }
 
 fn main() {
-    let mut args = std::env::args().skip(1);
-    if args.next().as_deref() == Some(book_parse::PDF_ARG) {
-        std::process::exit(book_parse::extract_pdf(&args.next().unwrap_or_default()));
-    }
     tauri::Builder::default()
         .manage(books::Library::default())
         .manage(book_ask::Asking::default())

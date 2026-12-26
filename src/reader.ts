@@ -109,8 +109,18 @@ $<HTMLInputElement>("file").addEventListener("change", async (event) => {
   if (!file) return;
   status.textContent = "Reading and indexing the book…";
   try {
-    const data = new Uint8Array(await file.arrayBuffer());
-    const info = await invoke<BookInfo>("book_import", data, { headers: { name: encodeURIComponent(file.name) } });
+    let data = new Uint8Array(await file.arrayBuffer());
+    let name = file.name;
+    if (/\.pdf$/i.test(name)) {
+      // Loaded only when a PDF is opened: pdf.js is large.
+      const { pdfText } = await import("./pdf");
+      const text = await pdfText(data, (page, pages) => (status.textContent = `Reading page ${page} of ${pages}…`));
+      if (!text) throw "No text found in this PDF (scanned pages cannot be read yet).";
+      data = new TextEncoder().encode(text);
+      name = name.replace(/\.pdf$/i, ".txt");
+      status.textContent = "Indexing the book…";
+    }
+    const info = await invoke<BookInfo>("book_import", data, { headers: { name: encodeURIComponent(name) } });
     await openBook(info.id);
     status.textContent = "";
   } catch (error) {

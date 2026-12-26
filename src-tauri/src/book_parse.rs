@@ -1,11 +1,9 @@
-//! Turns .txt, .epub and .pdf files into titled chapters of plain-text paragraphs.
+//! Turns .txt and .epub files files into titled chapters of
+//! plain-text paragraphs. The reader window turns PDFs into text before they get here.
 
 use std::{
     collections::HashMap,
-    io::{Cursor, Read, Write},
-    path::Path,
-    process::{Command, Stdio},
-    time::{Duration, Instant},
+    io::{Cursor, Read},
 };
 
 /// `text` holds one paragraph per line.
@@ -21,25 +19,21 @@ const MAX_CHAPTER_CHARS: usize = 40_000;
 const PART_CHARS: usize = 12_000;
 const MAX_ENTRY_BYTES: u64 = 10_000_000;
 const MAX_BOOK_TEXT: usize = 40_000_000;
-const PDF_TIMEOUT: Duration = Duration::from_secs(90);
-/// The argument that turns this program into a PDF text extractor.
-pub const PDF_ARG: &str = "--pdf-text";
 
 pub struct Parsed {
     pub title: Option<String>,
     pub chapters: Vec<Chapter>,
 }
 
-pub fn parse(name: &str, bytes: &[u8], scratch: &Path) -> Result<Parsed, String> {
+pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, String> {
     let extension = name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
     let parsed = match extension.as_str() {
         "txt" | "md" => Parsed { title: None, chapters: split_chapters(&paragraphs(&decode(bytes)?)) },
         "epub" => epub(bytes)?,
-        "pdf" => Parsed { title: None, chapters: split_chapters(&paragraphs(&pdf(bytes, scratch)?)) },
-        _ => return Err("only .txt, .epub and .pdf can be opened".into()),
+        _ => return Err("only .txt, .md, .epub and .pdf can be opened".into()),
     };
     if parsed.chapters.is_empty() {
-        return Err("no text found in the book (scanned-image PDFs cannot be read yet)".into());
+        return Err("no text found in the book".into());
     }
     Ok(parsed)
 }
@@ -367,60 +361,10 @@ fn epub(bytes: &[u8]) -> Result<Parsed, String> {
     Ok(Parsed { title, chapters })
 }
 
-// ---- PDF ----
-
-/// Extraction runs in a child process: the parser can panic on odd files, and the
-/// release build aborts on panic, which must not take the companion down with it.
-fn pdf(bytes: &[u8], scratch: &Path) -> Result<String, String> {
-    let path = scratch.join("import.pdf");
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
-    let result = run_extractor(&path);
-    let _ = std::fs::remove_file(&path);
-    result
-}
-
-fn run_extractor(path: &Path) -> Result<String, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut child = Command::new(exe)
-        .arg(PDF_ARG)
-        .arg(path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("cannot run the PDF reader: {e}"))?;
-    let mut out = child.stdout.take().ok_or("cannot read the PDF")?;
-    let reader = std::thread::spawn(move || {
-        let mut text = String::new();
-        out.read_to_string(&mut text).map(|_| text)
-    });
-    let started = Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            break status;
-        }
-        if started.elapsed() > PDF_TIMEOUT {
-            let _ = child.kill();
-            return Err("this PDF takes too long to read".into());
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    };
-    let text = reader.join().ok().and_then(Result::ok);
-    text.filter(|_| status.success()).ok_or_else(|| "cannot extract text from this PDF".into())
-}
-
-/// The child process side: prints the text and exits with whether it worked.
-pub fn extract_pdf(path: &str) -> i32 {
-    let text = std::fs::read(path).ok().and_then(|b| pdf_extract::extract_text_from_mem(&b).ok());
-    match text {
-        Some(text) if std::io::stdout().write_all(text.as_bytes()).is_ok() => 0,
-        _ => 1,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
     use zip::write::SimpleFileOptions;
 
     fn titles(chapters: &[Chapter]) -> Vec<&str> {
@@ -495,8 +439,8 @@ mod tests {
     #[test]
     fn junk_is_an_error_not_a_panic() {
         assert!(epub(b"not a zip").is_err());
-        assert!(parse("a.doc", b"x", Path::new(".")).is_err());
-        assert!(parse("a.txt", b"  \n ", Path::new(".")).is_err());
+        assert!(parse("a.doc", b"x").is_err());
+        assert!(parse("a.txt", b"  \n ").is_err());
         for junk in ["<", "<a b=\"", "&#xFFFFFFFF; &", "<!-- x", "</>"] {
             xhtml(junk);
         }

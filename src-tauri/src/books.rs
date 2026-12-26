@@ -241,10 +241,8 @@ pub async fn book_import(app: AppHandle, request: ipc::Request<'_>) -> Result<Bo
         let mut hasher = DefaultHasher::new();
         bytes.hash(&mut hasher);
         let id = format!("{:016x}", hasher.finish());
-        let scratch = app.path().app_config_dir().map_err(|e| e.to_string())?;
-        std::fs::create_dir_all(&scratch).map_err(|e| e.to_string())?;
         if with_db(&app, |db| db.book_title(&id)).is_err() {
-            let parsed = book_parse::parse(&name, &bytes, &scratch)?;
+            let parsed = book_parse::parse(&name, &bytes)?;
             let stem = name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem);
             let title = parsed.title.unwrap_or_else(|| stem.to_string());
             with_db(&app, |db| db.add(&id, &title, &parsed.chapters))?;

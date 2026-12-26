@@ -1,5 +1,7 @@
 //! Session-only window capability. No model-supplied HWND, scripts or global input.
 mod native;
+#[cfg(test)]
+mod sample;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};

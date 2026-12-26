@@ -1,49 +1,181 @@
+/* The book reader: a page under Ciel's sky. Same cloud/night and sky tokens as the companion window,
+   one calm column to read, and the questions beside it. */
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/600.css";
 @import "./checkbox.css";
 
 :root {
   color-scheme: light dark;
   --size: 19px;
-  --line: light-dark(#d9d4c8, #3b3a36);
-  --paper: light-dark(#faf7f0, #1c1b19);
-  --panel: light-dark(#f0ece2, #262521);
-  --accent: light-dark(#4b5ea8, #b6c4ff);
-  --check-on: var(--accent); --check-on-ink: var(--paper); --check-off: var(--panel); --check-edge: light-dark(#7a756a, #8b877d);
+  --surface: light-dark(#fbfcff, #171d2e);
+  --desk: light-dark(#eef1fa, #111624);
+  --sunken: light-dark(#e6eaf8, #252d45);
+  --ink: light-dark(#18203a, #e6e9f8);
+  --muted: light-dark(#545d7c, #a6afd0);
+  --line: light-dark(#18203a1f, #c3ccff24);
+  --field-line: light-dark(#7d86a6, #7c87b0);
+  --sky: light-dark(#2358e0, #8fb4ff);
+  --on-sky: light-dark(#ffffff, #0e1730);
+  --dawn: #ffc27a;
+  --danger: light-dark(#b3213f, #ff9db0);
+  --danger-surface: light-dark(#ffe6eb, #43202f);
+  --check-on: var(--sky); --check-on-ink: var(--on-sky); --check-off: var(--sunken); --check-edge: var(--field-line);
+  --book: "Sitka Text", Cambria, Georgia, serif;
 }
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
-body { display: flex; flex-direction: column; background: var(--paper); color: light-dark(#23211d, #e6e2d9); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
-header { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding: .5rem .75rem; background: var(--panel); border-bottom: 1px solid var(--line); }
-.group { display: flex; gap: .375rem; margin-left: auto; }
-.file input { max-width: 14rem; }
-button, input:not([type=checkbox]) { font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: .5rem; padding: .375rem .625rem; }
-button { cursor: pointer; }
-button:disabled { opacity: .45; cursor: default; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem); }
-#page { overflow-y: auto; padding: 1.5rem max(1.5rem, calc(50% - 20em)) 3rem; font: var(--size)/1.75 Georgia, "Times New Roman", serif; }
-#page h1 { font-size: 1.3em; line-height: 1.35; }
-#text p { margin: 0 0 .9em; overflow-wrap: anywhere; }
-#page nav { display: flex; justify-content: space-between; margin-top: 2rem; font: 14px "Segoe UI", system-ui, sans-serif; }
-::selection { background: light-dark(#ffe28a, #5b4d12); }
-aside { display: flex; flex-direction: column; gap: .5rem; min-height: 0; padding: .75rem; background: var(--panel); border-left: 1px solid var(--line); }
-#answers { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; font-size: calc(var(--size) - 3px); }
-#answers li { margin-bottom: .75rem; padding: .625rem .75rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); }
-#answers h2 { font-size: .85em; margin: 0 0 .25rem; opacity: .75; }
-#answers p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-#answers small { display: block; margin-top: .25rem; opacity: .65; }
-#answers button { margin-top: .375rem; font-size: 12px; }
-#status, #chosen { margin: 0; }
-#chosen { padding: .375rem .625rem; border-left: 3px solid var(--accent); background: var(--paper); }
-#ask { display: flex; flex-wrap: wrap; gap: .375rem; }
-#question { flex: 1 1 100%; min-width: 0; }
-#ask button { flex: 1; }
-#hold { touch-action: none; }
-.check { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); line-height: 1.45; cursor: pointer; }
-.check span { flex: 1; min-width: 0; }
-#privacy { margin: 0; font-size: 12px; opacity: .75; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { display: flex; flex-direction: column; background: var(--surface); color: var(--ink); font: 14px/1.55 "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif; }
 [hidden] { display: none !important; }
-@media (max-width: 760px) {
-  main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
-  aside { border-left: 0; border-top: 1px solid var(--line); overflow-y: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+::selection { background: light-dark(#ffdcae, #6a4a1f); }
+::placeholder { color: var(--muted); opacity: 1; }
+:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+* { scrollbar-width: thin; scrollbar-color: var(--field-line) transparent; }
+svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- controls ---- */
+button, .file {
+  font: inherit; font-weight: 600; line-height: 1.4; cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 42px; padding: 8px 18px; border: 1px solid var(--line); border-radius: 12px;
+  background: transparent; color: var(--ink); transition: background-color .15s, border-color .15s, color .15s;
 }
+button:hover:not(:disabled) { background: var(--sunken); }
+button:disabled { opacity: .4; cursor: default; }
+.primary.primary { background: var(--sky); border-color: transparent; color: var(--on-sky); }
+.primary.primary:hover { background: color-mix(in srgb, var(--sky) 86%, var(--ink)); }
+input:not([type=checkbox], [type=file]) {
+  font: inherit; color: var(--ink); background: var(--surface); min-width: 0; min-height: 44px;
+  border: 1px solid var(--field-line); border-radius: 12px; padding: 9px 14px;
+}
+input:not([type=checkbox], [type=file]):hover { border-color: var(--sky); }
+
+/* ---- toolbar ---- */
+header {
+  position: relative; flex: none; display: grid; align-items: center; gap: 12px; padding: 14px 20px;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; border-bottom: 1px solid var(--line);
+}
+header .pick { min-width: 0; }
+header .pick select { width: 100%; }
+/* The native picker stays clickable and focusable, drawn as our button. */
+.file { position: relative; }
+.file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 0; cursor: pointer; }
+.file input::file-selector-button { cursor: pointer; }
+.file:focus-within { outline: 2px solid var(--sky); outline-offset: 2px; }
+.tools, .sizes { display: flex; align-items: center; gap: 8px; }
+.sizes { gap: 0; }
+.sizes button { min-width: 44px; padding-inline: 10px; }
+.sizes button:first-child { border-radius: 12px 0 0 12px; }
+.sizes button:last-child { border-radius: 0 12px 12px 0; margin-left: -1px; }
+.sizes button:focus-visible { position: relative; }
+#remove { width: 42px; padding: 0; color: var(--muted); }
+#remove:hover:not(:disabled) { background: var(--danger-surface); border-color: var(--danger); color: var(--danger); }
+/* How far into the chapter you are: the horizon, from sky to dawn. */
+#progress {
+  position: absolute; left: 0; right: 0; bottom: -2px; height: 3px; transform-origin: left; transform: scaleX(0);
+  background: linear-gradient(90deg, var(--sky), var(--dawn)); pointer-events: none;
+}
+
+/* ---- the page ---- */
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 32vw, 400px); grid-template-rows: minmax(0, 1fr); }
+#page { min-width: 0; overflow-y: auto; }
+#page:focus-visible { outline-offset: -4px; }
+.sheet { max-width: calc(var(--size) * 33 + 96px); margin: 0 auto; padding: 44px 48px 56px; font: var(--size)/1.75 var(--book); overflow-wrap: anywhere; }
+#place { margin: 0 0 8px; color: var(--muted); font: 600 13px/1.5 "Be Vietnam Pro", "Segoe UI", sans-serif; }
+#place:empty { display: none; }
+#chapter-title { margin: 0 0 1.2em; font-size: 1.5em; line-height: 1.32; font-weight: 700; text-wrap: balance; }
+#chapter-title::after { content: ""; display: block; width: 44px; height: 3px; margin-top: .6em; border-radius: 2px; background: var(--dawn); }
+#chapter-title:empty { display: none; }
+#text p { margin: 0 0 .95em; text-wrap: pretty; }
+.sheet nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); font: 14px "Be Vietnam Pro", "Segoe UI", sans-serif; }
+#next { margin-left: auto; }
+#empty { display: none; margin-top: 8vh; text-align: center; font: 15px/1.65 "Be Vietnam Pro", "Segoe UI", sans-serif; color: var(--muted); }
+#empty h2 { margin: 0 0 8px; color: var(--ink); font: 700 26px/1.3 var(--book); }
+#empty p { max-width: 34ch; margin: 0 auto; }
+.sheet:has(#chapter-title:empty) #empty { display: block; }
+.sheet:has(#chapter-title:empty) nav { display: none; }
+
+/* ---- questions ---- */
+aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; padding: 20px; overflow-y: auto; background: var(--desk); border-left: 1px solid var(--line); }
+.talk { flex: 1 0 96px; display: flex; flex-direction: column; min-height: 0; }
+#answers { flex: 1 1 0; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 2px; display: flex; flex-direction: column; gap: 14px; }
+#answers:empty { display: none; }
+#answers li { flex: none; padding: 16px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow-wrap: anywhere; }
+#answers h2 { margin: 0 0 8px; color: var(--sky); font-size: 13px; line-height: 1.5; }
+#answers p { margin: 0; white-space: pre-wrap; font: calc(var(--size) - 3px)/1.65 var(--book); }
+#answers small { display: block; margin-top: 10px; color: var(--muted); font-size: 12px; }
+#answers small:empty { display: none; }
+#answers button { margin-top: 10px; min-height: 34px; padding: 4px 12px; font-size: 12.5px; }
+.hint { margin: auto; max-width: 26ch; text-align: center; color: var(--muted); }
+.hint strong { display: block; margin-bottom: 4px; color: var(--ink); }
+#answers:not(:empty) + .hint { display: none; }
+#status { flex: none; margin: 0; max-height: 6em; overflow-y: auto; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+/* Kept in the tree so the live region still announces, but takes no room. */
+#status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#chosen { flex: none; display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 8px 10px 14px; border-left: 3px solid var(--dawn); border-radius: 4px 12px 12px 4px; background: var(--surface); }
+#chosen-text { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+#unchoose { flex: none; width: 30px; min-height: 30px; padding: 0; border: 0; border-radius: 50%; color: var(--muted); }
+#ask { flex: none; display: flex; flex-wrap: wrap; gap: 8px; }
+#question { flex: 1 1 100%; }
+#ask button { flex: 1; min-height: 44px; }
+#hold { touch-action: none; background: var(--surface); border-color: var(--field-line); }
+#hold:active { background: var(--dawn); color: #3a2000; }
+
+details { flex: none; border-top: 1px solid var(--line); }
+summary { padding: 12px 4px 0; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; border-radius: 8px; }
+summary:hover { color: var(--ink); }
+.options { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; }
+.check { display: flex; align-items: center; gap: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); cursor: pointer; }
+.check span { flex: 1; min-width: 0; font-weight: 600; font-size: 13px; }
+.check small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+#privacy { margin: 0; padding: 0 4px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+#privacy:empty { display: none; }
+
+/* ---- narrower: the questions move under the page, the toolbar takes more rows ---- */
+@media (max-width: 760px) {
+  header { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px 16px; gap: 10px; }
+  .file { grid-area: 1 / 1; justify-self: start; }
+  .tools { grid-area: 1 / 2; justify-self: end; }
+  header .pick { grid-column: 1 / -1; }
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .sheet { padding: 28px 28px 40px; }
+  #chapter-title { font-size: 1.3em; }
+  aside { max-height: 46vh; padding: 14px 16px; gap: 10px; border-left: 0; border-top: 1px solid var(--line); }
+  /* Only the answers scroll, not the panel around them. */
+  .talk { flex: 0 1 auto; min-height: 72px; }
+  .talk:has(#answers:empty) { display: none; }
+  #answers { flex: 0 1 auto; }
+  #chosen-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+  #question { flex: 1 1 180px; }
+  #ask button { flex: 0 0 auto; }
+  summary { padding-top: 10px; }
+}
+/* Wide enough to keep the two pickers side by side. */
+@media (min-width: 500px) and (max-width: 760px) {
+  header .pick { grid-column: auto; }
+}
+/* Short windows: keep the page tall. */
+@media (max-height: 560px) {
+  header { padding-block: 8px; gap: 8px; }
+  header button, .file, header .pick select { min-height: 34px; padding-block: 4px; }
+  .sheet { padding-top: 20px; }
+  aside { max-height: 52vh; padding-block: 10px; gap: 8px; }
+  input#question, #ask button { min-height: 36px; padding-block: 5px; }
+  summary { padding-top: 6px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #progress { transition: transform .12s linear; }
+  #answers li { animation: rise .25s ease-out both; }
+  @keyframes rise { from { opacity: 0; translate: 0 8px; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  button, .file { transition: none; }
+}
+@media (forced-colors: active) {
+  #progress { background: Highlight; }
+  .primary { border-color: ButtonText; }
+}
+
+/* No book yet: nothing to pick or delete. */
+header select:empty, body:has(#books:empty) #remove { visibility: hidden; }

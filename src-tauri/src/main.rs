@@ -6,6 +6,7 @@ mod books;
 mod desktop;
 mod events;
 mod hearing;
+mod live_chat;
 mod llm;
 mod mcp;
 mod memory;
@@ -200,7 +201,9 @@ fn main() {
             hearing::start(app);
             Ok(())
         })
+        .manage(live_chat::Chat::default())
         .invoke_handler(tauri::generate_handler![
+            live_chat::live_connect, live_chat::live_stop, live_chat::live_status, live_chat::live_approve,
             get_config,
             list_models,
             set_config,

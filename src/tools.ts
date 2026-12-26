@@ -41,7 +41,7 @@ export function createTools(status: HTMLElement, onWait: () => void) {
     // Tools were switched off while the model was still answering.
     if (!toggle.checked) return void resolve(false);
     const isFile = request.kind === "read_file";
-    title.textContent = isFile ? "Ciel muốn đọc một tệp" : "Ciel muốn mở trang web";
+    title.textContent = isFile ? "Trợ lý muốn đọc một tệp" : "Trợ lý muốn mở trang web";
     detail.textContent = request.detail;
     problem.textContent = "";
     approve.textContent = isFile ? "Chọn tệp và gửi" : "Mở trang này";

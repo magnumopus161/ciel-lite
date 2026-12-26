@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createAvatar } from "./avatar";
 import { initMemory } from "./memory";
 import { startCompanion } from "./companion";
+import { startSenses } from "./senses";
 import { loadAvatar, saveAvatar } from "./store";
 import { initVoice } from "./voice";
 import { createTools } from "./tools";
@@ -147,6 +148,15 @@ $<HTMLInputElement>("vrm-file").addEventListener("change", async (event) => {
 });
 
 startCompanion({
+  avatar,
+  history,
+  historyLimit: HISTORY_LIMIT,
+  send,
+  addLine,
+  idle: () => void (historyStale && restoreHistory()),
+});
+
+startSenses({
   avatar,
   history,
   historyLimit: HISTORY_LIMIT,

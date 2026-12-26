@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod desktop;
+mod hearing;
 mod llm;
 mod memory;
 mod observe;
@@ -35,6 +37,12 @@ fn set_config(app: AppHandle, config: Config) -> Result<(), String> {
     let text = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
     fs::write(&temp, text).map_err(|e| e.to_string())?;
     fs::rename(&temp, &path).map_err(|e| e.to_string())
+}
+
+/// The STT and chat addresses, so the window can say where heard audio and titles go.
+#[tauri::command]
+fn senses_targets(app: AppHandle) -> Result<(String, String), String> {
+    Ok((voice::get_voice_config(app.clone())?.stt_url, get_config(app)?.base_url))
 }
 
 #[tauri::command]
@@ -93,6 +101,8 @@ fn main() {
         .setup(|app| {
             window::start(app);
             observe::start(app);
+            hearing::start(app);
+            desktop::start(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -111,7 +121,10 @@ fn main() {
             memory::memory_clear,
             window::set_layout,
             window::set_perch,
-            observe::set_observe
+            observe::set_observe,
+            hearing::set_hearing,
+            desktop::set_desktop_events,
+            senses_targets
         ])
         .run(tauri::generate_context!())
         .expect("không khởi động được ứng dụng");

@@ -14,6 +14,7 @@ export async function saveAvatar(data: ArrayBuffer) {
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error("Avatar save cancelled"));
   });
 }
 

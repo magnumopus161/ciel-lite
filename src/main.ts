@@ -238,16 +238,25 @@ settings.addEventListener("submit", async (event) => {
   }
 });
 
-$<HTMLInputElement>("vrm-file").addEventListener("change", async (event) => {
-  const file = (event.target as HTMLInputElement).files?.[0];
+// Finish restoration and each save in order, even when a VRM decodes slowly.
+let avatarWork: Promise<void> = loadAvatar()
+  .then(async (data) => { if (data) await avatar.load(data); })
+  .catch((error) => { addLine("error", String(error)); });
+const avatarFile = $<HTMLInputElement>("vrm-file");
+avatarFile.addEventListener("change", () => {
+  const file = avatarFile.files?.[0];
   if (!file) return;
-  try {
+  avatarFile.value = "";
+  avatarWork = avatarWork.then(async () => {
+    $("avatar-state").textContent = "Loading " + file.name;
     const data = await file.arrayBuffer();
     await avatar.load(data.slice(0));
+    $("avatar-state").textContent = "Saving " + file.name;
     await saveAvatar(data);
-  } catch (error) {
-    addLine("error", String(error));
-  }
+    $("avatar-state").textContent = "Saved " + file.name;
+  }).catch((error) => {
+    $("avatar-state").textContent = "Could not load or save " + file.name + ". " + String(error);
+  });
 });
 
 startCompanion({ avatar, free, nudge });
@@ -283,7 +292,3 @@ $("features-close").addEventListener("click", () => features.close());
 
 $("reader-open").addEventListener("click", () => void invoke("open_reader").catch((error) => addLine("error", String(error))));
 $("quit").addEventListener("click", () => getCurrentWindow().close());
-
-loadAvatar()
-  .then((data) => data && avatar.load(data))
-  .catch((error) => addLine("error", String(error)));

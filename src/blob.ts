@@ -1,4 +1,4 @@
-// The placeholder character shown until a VRM is loaded.
+// The placeholder character shown until a model or picture is loaded.
 import * as THREE from "three";
 import type { Emotion } from "./emotion";
 import type { Pose } from "./gestures";

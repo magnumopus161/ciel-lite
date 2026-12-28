@@ -76,7 +76,7 @@ try {
 }
 
 function placeBanner() {
-  const parent = document.querySelector("dialog[open]") ?? document.body;
+  const parent = Array.from(document.querySelectorAll("dialog[open]")).at(-1) ?? document.body;
   if (banner.parentElement !== parent) parent.append(banner);
 }
 new MutationObserver(placeBanner).observe(document.body, {

@@ -3,9 +3,10 @@
 //! Settings live in voice.json next to config.json.
 
 use std::{
+    collections::HashMap,
     fs,
     path::PathBuf,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{Mutex, OnceLock},
     time::Duration,
 };
 
@@ -24,8 +25,69 @@ const MAX_AUDIO_BYTES: usize = 25 * 1024 * 1024;
 const GEMINI_HOST: &str = "generativelanguage.googleapis.com";
 /// A voice clip is a few seconds long; anything larger is the wrong file.
 const MAX_CLIP_BYTES: usize = 10 * 1024 * 1024;
-/// The newest reply being read; audio still downloading for an older one is dropped.
-static LIVE_TURN: AtomicU64 = AtomicU64::new(0);
+/// The newest reply being read per window; audio still downloading for an older one is dropped.
+fn live_turns() -> &'static Mutex<HashMap<String, u64>> {
+    static TURNS: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
+    TURNS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn bump_turn(turns: &Mutex<HashMap<String, u64>>, window: &str, turn: u64) {
+    let mut map = turns.lock().unwrap_or_else(|e| e.into_inner());
+    let entry = map.entry(window.to_string()).or_insert(0);
+    if turn > *entry {
+        *entry = turn;
+    }
+}
+
+fn is_live_turn(turns: &Mutex<HashMap<String, u64>>, window: &str, turn: u64) -> bool {
+    let map = turns.lock().unwrap_or_else(|e| e.into_inner());
+    map.get(window).copied().unwrap_or(0) <= turn
+}
+
+fn validate_voice_name(name: &str) -> Result<String, String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 64 {
+        return Err("voice name must be 1 to 64 characters".into());
+    }
+    if trimmed == "." || trimmed == ".." || trimmed.ends_with(['.', ' ']) {
+        return Err("invalid voice name".into());
+    }
+    if trimmed
+        .chars()
+        .any(|c| c.is_control() || ['/', '\\', ':', '*', '?', '"', '<', '>', '|'].contains(&c))
+    {
+        return Err("voice name contains forbidden characters".into());
+    }
+    let stem = trimmed.split('.').next().unwrap_or("").to_ascii_uppercase();
+    if matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    ) {
+        return Err("voice name is reserved on Windows".into());
+    }
+    Ok(trimmed.to_string())
+}
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
@@ -245,13 +307,15 @@ async fn recognize(config: &VoiceConfig, wav: Vec<u8>) -> Result<String, String>
 #[tauri::command]
 pub async fn speak(
     app: AppHandle,
+    window: tauri::WebviewWindow,
     text: String,
     turn: u64,
     on_chunk: ipc::Channel<ipc::InvokeResponseBody>,
 ) -> Result<(), String> {
-    LIVE_TURN.fetch_max(turn, Ordering::Relaxed);
+    let label = window.label().to_string();
+    bump_turn(live_turns(), &label, turn);
     let config = with_chat_key(load_voice_config(&app)?, &crate::load_config(&app)?);
-    let wanted = || LIVE_TURN.load(Ordering::Relaxed) <= turn;
+    let wanted = || is_live_turn(live_turns(), &label, turn);
     let send = |bytes| on_chunk.send(ipc::InvokeResponseBody::Raw(bytes)).is_ok();
     if wanted() {
         synthesize(&config, &text, |bytes| wanted() && send(bytes)).await?;
@@ -262,24 +326,33 @@ pub async fn speak(
 
 /// Drops the audio of every reply before `turn`, which also stops the server making it.
 #[tauri::command]
-pub fn hush(turn: u64) {
-    LIVE_TURN.fetch_max(turn, Ordering::Relaxed);
+pub fn hush(window: tauri::WebviewWindow, turn: u64) {
+    bump_turn(live_turns(), window.label(), turn);
 }
 
 /// Sends a reference clip to a server that can clone voices (POST /voices, as
 /// VieNeu-TTS has it). The address and key come from the form, saved or not.
 #[tauri::command]
-pub async fn clone_voice(app: AppHandle, url: String, key: String, name: String, file_name: String, audio: Vec<u8>) -> Result<(), String> {
+pub async fn clone_voice(
+    app: AppHandle,
+    url: String,
+    key: String,
+    clear: Option<bool>,
+    name: String,
+    file_name: String,
+    audio: Vec<u8>,
+) -> Result<(), String> {
     if url.trim().is_empty() || is_gemini(&url) {
         return Err("this speech API address cannot clone voices".into());
     }
     // A saved key never reaches the window, so an empty field means the saved one, for the same address only.
     let old = stored_voice_config(&app)?;
-    let key = secret::reveal(&secret::update(&key, &old.tts_key, false, &old.tts_url, &url)?)?;
+    let key = secret::reveal(&secret::update(&key, &old.tts_key, clear.unwrap_or(false), &old.tts_url, &url)?)?;
     enroll(&url, &key, name, file_name, audio).await
 }
 
 async fn enroll(url: &str, key: &str, name: String, file_name: String, audio: Vec<u8>) -> Result<(), String> {
+    let name = validate_voice_name(&name)?;
     if audio.len() > MAX_CLIP_BYTES {
         return Err("the voice sample is too large (10 MB at most)".into());
     }
@@ -451,5 +524,26 @@ mod tests {
         let error = speech(&config, "a").unwrap_err();
         assert!(error.contains("500") && error.contains("boom"), "{error}");
         server.join().unwrap();
+    }
+
+    #[test]
+    fn hush_in_one_window_does_not_silence_another() {
+        let turns = Mutex::new(HashMap::new());
+        bump_turn(&turns, "main", 10);
+        bump_turn(&turns, "reader", 20);
+        assert!(is_live_turn(&turns, "main", 10));
+        assert!(!is_live_turn(&turns, "reader", 10));
+        bump_turn(&turns, "main", 11);
+        assert!(!is_live_turn(&turns, "main", 10));
+        assert!(is_live_turn(&turns, "main", 11));
+    }
+
+    #[test]
+    fn voice_name_rejects_traversal_and_reserved_names() {
+        assert_eq!(validate_voice_name(" Giọng Tôi ").unwrap(), "Giọng Tôi");
+        assert_eq!(validate_voice_name("Mai Anh").unwrap(), "Mai Anh");
+        for bad in ["", "   ", ".", "..", "../evil", "a/b", "a\\b", "C:foo", "CON", "nul.wav", "COM1", "LPT9", "bad.", "bad. ", "a\nb"] {
+            assert!(validate_voice_name(bad).is_err(), "should reject {bad:?}");
+        }
     }
 }

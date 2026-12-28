@@ -11,7 +11,7 @@ type Host = {
   answering(): boolean;
   interrupt(): void;
   /** Sends the words once the assistant is free. */
-  submit(text: string): Promise<void>;
+  submit(text: string, live: () => boolean): Promise<void>;
   onError(message: string): void;
 };
 
@@ -37,7 +37,13 @@ export function initHandsFree({ answering, interrupt, submit, onError }: Host) {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
-    const context = new AudioContext({ sampleRate: RATE });
+    let context: AudioContext;
+    try {
+      context = new AudioContext({ sampleRate: RATE });
+    } catch (error) {
+      stream.getTracks().forEach((track) => track.stop());
+      throw error;
+    }
     const release = () => {
       stream.getTracks().forEach((track) => track.stop());
       void context.close();
@@ -82,7 +88,7 @@ export function initHandsFree({ answering, interrupt, submit, onError }: Host) {
       if (mine !== session) return;
       try {
         const text = await invoke<string>("transcribe", encodeWav(samples, RATE));
-        if (mine === session && text) await submit(text);
+        if (mine === session && text) await submit(text, () => mine === session);
       } catch (error) {
         onError(`Could not recognize speech: ${error}`);
       }

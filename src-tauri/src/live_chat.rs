@@ -1,4 +1,57 @@
-//! Isolated inbox. Only live_approve can enqueue a single outgoing reply.
+const DISCORD_USER_AGENT: &str = "DiscordBot (https://github.com/magnumopus161/ciel-lite, 0.1.0)";
+
+fn is_fatal_discord_status(code: u16) -> bool {
+    matches!(code, 401 | 403 | 404)
+}
+
+enum HttpErr {
+    Status(u16, String, Option<u64>),
+    Other(String),
+}
+
+impl HttpErr {
+    fn into_message(self) -> String {
+        match self {
+            HttpErr::Status(_, msg, _) | HttpErr::Other(msg) => msg,
+        }
+    }
+}
+
+fn classify_twitch_notice(line: &str, connected: bool) -> Result<String> {
+    let tags = line
+        .strip_prefix('@')
+        .and_then(|s| s.split_once(' '))
+        .map(|(t, _)| t)
+        .unwrap_or("");
+    let msg_id = tags.split(';').find_map(|t| t.strip_prefix("msg-id="));
+    let text = line
+        .split_once(" NOTICE ")
+        .and_then(|(_, rest)| rest.split_once(" :"))
+        .map(|(_, t)| t.trim())
+        .unwrap_or("");
+    let fatal_auth = [
+        "Login authentication failed",
+        "Login unsuccessful",
+        "Improperly formatted auth",
+    ]
+    .iter()
+    .any(|needle| text.contains(needle));
+    let fatal_id = matches!(msg_id, Some("msg_banned" | "msg_suspended"));
+    if !connected || fatal_auth || fatal_id {
+        return Err(if text.is_empty() {
+            "Twitch notice. Check login, scopes and channel restrictions.".into()
+        } else {
+            text.into()
+        });
+    }
+    Ok(if text.is_empty() {
+        "Twitch notice".into()
+    } else {
+        text.into()
+    })
+}
+
+/// Isolated inbox. Only live_approve can enqueue a single outgoing reply.
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -189,6 +242,7 @@ pub fn live_connect(
     s.task = Some(tauri::async_runtime::spawn(async move {
         let run = async {
             let client = reqwest::Client::builder()
+                .user_agent(DISCORD_USER_AGENT)
                 .redirect(reqwest::redirect::Policy::none())
                 .timeout(Duration::from_secs(15))
                 .build()
@@ -239,17 +293,35 @@ pub fn live_connect(
     Ok(())
 }
 
-async fn http(request: reqwest::RequestBuilder) -> Result<Value> {
+async fn http_checked(request: reqwest::RequestBuilder) -> std::result::Result<Value, HttpErr> {
     let r = request
         .send()
         .await
-        .map_err(|_| "Network error. Check delivery before retrying.")?;
+        .map_err(|_| HttpErr::Other("Network error. Check delivery before retrying.".into()))?;
     if !r.status().is_success() {
-        return Err(format!("Service returned HTTP {}", r.status()));
+        let code = r.status().as_u16();
+        let retry_after = if code == 429 {
+            r.headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.trim().parse::<f64>().ok())
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .map(|v| (v.ceil() as u64).min(30))
+        } else {
+            None
+        };
+        return Err(HttpErr::Status(
+            code,
+            format!("Service returned HTTP {}", r.status()),
+            retry_after,
+        ));
     }
     r.json()
         .await
-        .map_err(|_| "Unexpected service response".into())
+        .map_err(|_| HttpErr::Other("Unexpected service response".into()))
+}
+async fn http(request: reqwest::RequestBuilder) -> Result<Value> {
+    http_checked(request).await.map_err(HttpErr::into_message)
 }
 fn payload(r: &Reply) -> Value {
     json!({"content":r.body,"allowed_mentions":{"parse":[],"replied_user":false},"message_reference":{"message_id":r.id,"fail_if_not_exists":true},"flags":4})
@@ -275,6 +347,7 @@ async fn discord(
 ) -> Result {
     let url = format!("https://discord.com/api/v10/channels/{channel}/messages");
     let mut after = String::new();
+    let mut failures: u8 = 0;
     let mut tick = tokio::time::interval(Duration::from_secs(4));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -284,7 +357,34 @@ async fn discord(
                 if !after.is_empty() {
                     req = req.query(&[("after", &after)]);
                 }
-                let data = http(req).await?;
+                let data = match http_checked(req).await {
+                    Ok(data) => {
+                        failures = 0;
+                        data
+                    }
+                    Err(err) => {
+                        let (retry_after, fatal_status, msg) = match err {
+                            HttpErr::Status(code, msg, ra) => (ra, is_fatal_discord_status(code), msg),
+                            HttpErr::Other(msg) => (None, false, msg),
+                        };
+                        if fatal_status {
+                            return Err(msg);
+                        }
+                        failures = failures.saturating_add(1);
+                        let connected = {
+                            let mut inbox = i.lock().unwrap();
+                            if inbox.connected {
+                                inbox.status = format!("Connected · Poll delayed ({msg})");
+                            }
+                            inbox.connected
+                        };
+                        if (!connected && failures >= 3) || (connected && failures >= 5) {
+                            return Err(msg);
+                        }
+                        tokio::time::sleep(Duration::from_secs(retry_after.unwrap_or(5).min(30))).await;
+                        continue;
+                    }
+                };
                 let rows = data.as_array().ok_or("Invalid message list")?;
                 let mut inbox = i.lock().unwrap();
                 for m in rows.iter().rev() {
@@ -297,8 +397,11 @@ async fn discord(
                 }
             }
             Some(r) = rx.recv() => {
-                http(client.post(&url).header("Authorization", auth).json(&payload(&r))).await?;
-                i.lock().unwrap().status = "Connected · Reply sent".into();
+                match http_checked(client.post(&url).header("Authorization", auth).json(&payload(&r))).await {
+                    Ok(_) => i.lock().unwrap().status = "Connected · Reply sent".into(),
+                    Err(HttpErr::Status(401, msg, _)) => return Err(msg),
+                    Err(err) => i.lock().unwrap().status = format!("Connected · Reply failed ({})", err.into_message()),
+                }
             }
         }
     }
@@ -353,7 +456,13 @@ async fn irc(channel: &str, token: &str, login: &str, i: &Shared, mut rx: Queue)
                         match command {
                             "ROOMSTATE" | "366" => ready(i),
                             "RECONNECT" => return Err("Reconnect requested".into()),
-                            "NOTICE" => return Err("Twitch notice. Check login, scopes and channel restrictions.".into()),
+                            "NOTICE" => {
+                                let connected = i.lock().unwrap().connected;
+                                match classify_twitch_notice(line, connected) {
+                                    Ok(note) => i.lock().unwrap().status = format!("Connected · {note}"),
+                                    Err(err) => return Err(err),
+                                }
+                            }
                             "PRIVMSG" => parse(&mut i.lock().unwrap(), line, channel, login),
                             _ => {}
                         }
@@ -410,5 +519,24 @@ mod tests {
         assert!(send(&mut s, 0, "3", "fast").is_err());
         s.stop();
         assert!(send(&mut s, 0, "3", "late").is_err());
+    }
+    #[test]
+    fn twitch_notice_only_fails_on_auth_or_ban() {
+        let slow = "@msg-id=slow_on :tmi.twitch.tv NOTICE #room :This room is now in slow mode.";
+        assert_eq!(classify_twitch_notice(slow, true).unwrap(), "This room is now in slow mode.");
+        assert!(classify_twitch_notice(slow, false).is_err());
+        let banned = "@msg-id=msg_banned :tmi.twitch.tv NOTICE #room :You are permanently banned.";
+        assert!(classify_twitch_notice(banned, true).is_err());
+        let auth = ":tmi.twitch.tv NOTICE * :Login authentication failed";
+        assert!(classify_twitch_notice(auth, true).is_err());
+    }
+    #[test]
+    fn discord_error_classification() {
+        assert!(is_fatal_discord_status(401));
+        assert!(is_fatal_discord_status(403));
+        assert!(is_fatal_discord_status(404));
+        assert!(!is_fatal_discord_status(429));
+        assert!(!is_fatal_discord_status(500));
+        assert!(!is_fatal_discord_status(503));
     }
 }

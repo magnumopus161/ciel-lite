@@ -54,10 +54,10 @@ input:not([type=checkbox], [type=file]) {
 input:not([type=checkbox], [type=file]):hover { border-color: var(--field-line); }
 input:focus-visible { outline-offset: 0; }
 
-/* ---- header: one small pill, the handle for dragging ---- */
+/* ---- header: one small pill ---- */
 header {
   align-self: center; flex: none; display: flex; align-items: center; gap: 2px; max-width: 100%;
-  padding: 3px 3px 3px 13px; border-radius: 999px; cursor: move;
+  padding: 3px 3px 3px 13px; border-radius: 999px;
   background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow);
 }
 header button.icon { width: 28px; min-height: 28px; }

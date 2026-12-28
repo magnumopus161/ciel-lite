@@ -23,6 +23,8 @@ const hold = $<HTMLButtonElement>("hold");
 
 const report = (error: unknown) => void (status.textContent = String(error));
 const voice = initVoice({ setMouth() {} }, report, () => "");
+window.speechSynthesis?.getVoices();
+window.speechSynthesis?.addEventListener?.("voiceschanged", () => window.speechSynthesis.getVoices());
 
 let book = "";
 let chapter = 0;
@@ -65,7 +67,7 @@ function renderReading() {
   $<HTMLButtonElement>("back").disabled = !parts.length || index === parts[0].index;
   $<HTMLButtonElement>("forward").disabled = !parts.length || index === parts.at(-1)?.index;
   $("reading").textContent = parts.length
-    ? state + " ? Paragraph " + (index + 1) + " of " + textBox.childElementCount
+    ? state + " · Paragraph " + (index + 1) + " of " + textBox.childElementCount
     : "No readable text";
   const next = textBox.children[index];
   if (marked !== next) {
@@ -117,7 +119,7 @@ async function openBook(id: string) {
   chapters.replaceChildren(...opened.chapters.map((title, i) => new Option(title, String(i))));
   await showChapter(opened.chapter, opened.paragraph);
   await listBooks();
-  if (book === id) await pdfView.open(id, () => { narration.stop(); choose(null); clearTimeout(saving); });
+  if (book === id) await pdfView.open(id, () => { narration.stop(); choose(null); clearTimeout(saving); }, showProgress);
 }
 
 async function showChapter(n: number, paragraph = 0) {
@@ -343,9 +345,9 @@ summary.onclick = async () => {
   if (!confirm(notice)) return;
   const item = document.createElement("li");
   const title = document.createElement("h2");
-  title.textContent = "Summary ? " + chapters.selectedOptions[0].text;
+  title.textContent = "Summary · " + chapters.selectedOptions[0].text;
   const body = document.createElement("p");
-  body.textContent = "Preparing summary?";
+  body.textContent = "Preparing summary…";
   item.append(title, body);
   answers.append(item);
   answers.scrollTop = answers.scrollHeight;
@@ -374,9 +376,10 @@ async function press() {
   held = true;
   narration.stop();
   voice.stop();
+  let release = () => {};
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const release = () => stream.getTracks().forEach((track) => track.stop());
+    release = () => stream.getTracks().forEach((track) => track.stop());
     if (!held) return release();
     const chunks: Blob[] = [];
     recorder = new MediaRecorder(stream);
@@ -388,6 +391,7 @@ async function press() {
     recorder.start();
     status.textContent = "Listening, release to ask";
   } catch (error) {
+    release();
     held = false;
     report(`Cannot use the microphone: ${error}`);
   }

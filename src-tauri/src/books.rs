@@ -147,8 +147,7 @@ impl Db {
 
     /// The pieces of this book that share the most telling words with the query.
     pub fn search(&self, id: &str, query: &str, limit: usize) -> rusqlite::Result<Vec<(usize, String)>> {
-        let mut words = crate::memory::words(query);
-        words.retain(|w| w.chars().count() > 1 && !crate::memory::STOPWORDS.split(' ').any(|s| s == w));
+        let words = crate::memory::keywords(query);
         if words.is_empty() {
             return Ok(Vec::new());
         }

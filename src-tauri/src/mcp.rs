@@ -304,6 +304,10 @@ impl Mcp {
         connection.call(tool, arguments)
     }
 
+    pub fn shutdown(&self) {
+        *self.hub() = Hub::default();
+    }
+
     #[cfg(test)]
     pub fn connected(server: &str, input: impl Write + Send + 'static, output: impl BufRead + Send + 'static) -> Mcp {
         let mut hub = Hub::default();

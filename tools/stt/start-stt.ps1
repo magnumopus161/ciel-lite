@@ -7,5 +7,6 @@ foreach ($name in 'model.bin', 'config.json', 'tokenizer.json') {
 }
 $env:HF_HUB_OFFLINE = '1'
 $env:PYTHONUTF8 = '1'
+$ErrorActionPreference = 'Continue'
 uv run --no-project --python 3.11 --with faster-whisper==1.2.1 --with fastapi==0.136.3 --with uvicorn==0.41.0 --with python-multipart==0.0.27 python "$PSScriptRoot\serve.py" $ModelDir
 exit $LASTEXITCODE

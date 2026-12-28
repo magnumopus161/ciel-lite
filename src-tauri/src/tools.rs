@@ -327,6 +327,7 @@ pub async fn converse(
 ) -> Result<String, String> {
     let mut turn = Turn { offered, ..Default::default() };
     let mut full = String::new();
+    let mut last = String::new();
     for round in 1..=MAX_ROUNDS {
         turn.enabled = enabled && round < MAX_ROUNDS;
         let mut gap = !full.is_empty();
@@ -339,6 +340,7 @@ pub async fn converse(
             full.push_str(token);
         })
         .await?;
+        last = text.clone();
         let calls = std::mem::take(&mut turn.calls);
         // Calls the model was not offered are never run.
         if !turn.enabled || calls.is_empty() {
@@ -355,7 +357,7 @@ pub async fn converse(
             turn.extra.push(json!({ "role": "tool", "tool_call_id": call.id, "content": result }));
         }
     }
-    Ok(full)
+    Ok(if config.raw_system { last } else { full })
 }
 
 pub fn open_in_browser(url: &str) -> Result<(), String> {

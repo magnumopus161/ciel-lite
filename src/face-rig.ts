@@ -274,6 +274,10 @@ export function mouthMetrics(mouth: number | Partial<Shape>, feel?: Partial<Reco
   return { open, wideFactor, tallFactor, roundFactor, smile };
 }
 
+export function closedMouthControlY(smile: number, height: number): number {
+  return smile * height * 0.45;
+}
+
 export async function faceRig(data: ArrayBuffer) {
   const { manifest, slices } = parseRig(data);
   const bitmaps = new Map<string, ImageBitmap>();
@@ -413,7 +417,7 @@ export async function faceRig(data: ArrayBuffer) {
         ctx!.lineCap = "round";
         ctx!.beginPath();
         ctx!.moveTo(-half, 0);
-        ctx!.quadraticCurveTo(0, -smile * spec.height * 0.45, half, 0);
+        ctx!.quadraticCurveTo(0, closedMouthControlY(smile, spec.height), half, 0);
         ctx!.stroke();
         ctx!.restore();
       }
@@ -488,8 +492,10 @@ export async function faceRig(data: ArrayBuffer) {
     if (sig === lastSig) return false;
     lastSig = sig;
 
+    const sx = base.width / manifest.width;
+    const sy = base.height / manifest.height;
     ctx!.clearRect(fx, fy, fw, fh);
-    ctx!.drawImage(base, fx, fy, fw, fh, fx, fy, fw, fh);
+    ctx!.drawImage(base, fx * sx, fy * sy, fw * sx, fh * sy, fx, fy, fw, fh);
 
     drawEye(manifest.eyes[0], irisBitmaps[0], blink, yaw, pitch, feel);
     drawEye(manifest.eyes[1], irisBitmaps[1], blink, yaw, pitch, feel);

@@ -4,7 +4,7 @@ import { VRM, VRMHumanBoneName, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-v
 import { createBlob } from "./blob";
 import type { Emotion } from "./emotion";
 import { GESTURE_SECONDS, gesturePose, SIT_POSE, type GestureName, type Pose } from "./gestures";
-import { isPicture } from "./image-fit";
+import { isPicture, zoomOrigin } from "./image-fit";
 import { isRig } from "./face-rig";
 import { approach, createBlinker, gazeFrom, idlePose } from "./motion";
 import { createPicture } from "./picture";
@@ -58,6 +58,8 @@ export function createAvatar(canvas: HTMLCanvasElement) {
   const eyes = { yaw: 0, pitch: 0 };
   const head = { yaw: 0, pitch: 0 };
   const mouth: Shape = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
+  let scalePercent = 100;
+  let originKey = "";
 
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas;
@@ -83,6 +85,21 @@ export function createAvatar(canvas: HTMLCanvasElement) {
     if (picture) return picture.mesh.localToWorld(target.set(0, picture.faceY, 0));
     const bone = vrm?.humanoid.getRawBoneNode("head");
     return bone ? bone.getWorldPosition(target) : target.copy(blob.group.position);
+  }
+
+  function headFraction() {
+    if (live) return live.headFraction();
+    headPosition(scratch);
+    scratch.project(camera);
+    return Number.isFinite(scratch.y) ? (1 - scratch.y) / 2 : 0.5;
+  }
+
+  function syncOrigin() {
+    const key = `${scalePercent}:${canvas.clientWidth}x${canvas.clientHeight}:${live ? "l" : vrm ? "v" : picture ? "p" : "b"}:${sitting ? 1 : 0}`;
+    if (key !== originKey) {
+      originKey = key;
+      canvas.parentElement?.style.setProperty("--model-origin", zoomOrigin(scalePercent, headFraction()));
+    }
   }
 
   function lookAt(x: number, y: number) {
@@ -219,6 +236,7 @@ export function createAvatar(canvas: HTMLCanvasElement) {
     const blink = blinker(now);
     if (live) {
       live.draw(dt, blink, eyes.yaw, eyes.pitch, Math.min(1, mouth.aa + mouth.ih + mouth.ou + mouth.ee + mouth.oh));
+      syncOrigin();
       return;
     }
     const gesturing = currentGesture();
@@ -241,6 +259,7 @@ export function createAvatar(canvas: HTMLCanvasElement) {
       picture.layout(height * camera.aspect, height, standing.aim.y - height / 2);
       picture.update(frame);
     } else blob.update(frame);
+    syncOrigin();
     renderer.render(scene, camera);
   });
 
@@ -329,7 +348,11 @@ export function createAvatar(canvas: HTMLCanvasElement) {
       screen.expandByPoint(new THREE.Vector2(corner.x, corner.y));
     }
     screen.intersect(new THREE.Box2(new THREE.Vector2(area.left, area.top), new THREE.Vector2(area.right, area.bottom)));
+    if (screen.isEmpty()) return { x: 0, y: 0, width: 0, height: 0 };
     const { x: width, y: height } = screen.getSize(new THREE.Vector2());
+    if (!Number.isFinite(screen.min.x) || !Number.isFinite(screen.min.y)) {
+      return { x: 0, y: 0, width: 0, height: 0 };
+    }
     return { x: screen.min.x, y: screen.min.y, width, height };
   }
 
@@ -350,6 +373,11 @@ export function createAvatar(canvas: HTMLCanvasElement) {
     bounds,
     anchor,
     lookAt,
+    setScale(percent: number) {
+      scalePercent = percent;
+      originKey = "";
+      if (percent <= 100) canvas.parentElement?.style.setProperty("--model-origin", "bottom");
+    },
     setTalking(value: boolean) {
       talking = value;
     },

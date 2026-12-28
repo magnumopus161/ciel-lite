@@ -100,6 +100,7 @@ async fn chat(
     let mut config = load_config(&app)?;
     let planner = planner.unwrap_or(false);
     config.persona = if planner {
+        config.raw_system = true;
         "Follow the requested JSON format exactly. No commentary.".into()
     } else {
         persona::active(&app).prompt
@@ -256,8 +257,13 @@ fn main() {
             book_ask::book_prepare,
             book_ask::book_remember
         ])
-        .run(tauri::generate_context!())
-        .expect("the app could not start");
+        .build(tauri::generate_context!())
+        .expect("the app could not start")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<mcp::Mcp>().shutdown();
+            }
+        });
 }
 
 #[cfg(test)]

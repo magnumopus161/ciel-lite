@@ -46,7 +46,7 @@ let scale = Number(localStorage.getItem("character-size")) || 100;
 function setScale(value: number) {
   scale = Math.min(200, Math.max(50, value));
   document.body.style.setProperty("--model-scale", String(scale / 100));
-  document.body.style.setProperty("--model-origin", scale < 100 ? "bottom" : "top");
+  avatar.setScale(scale);
   $("model-reset").textContent = scale + "%";
   $<HTMLButtonElement>("model-minus").disabled = scale <= 50;
   $<HTMLButtonElement>("model-plus").disabled = scale >= 200;
@@ -109,8 +109,12 @@ $("chat").addEventListener("submit", (event) => {
 initHandsFree({
   answering: () => send.disabled || voice.speaking(),
   interrupt,
-  async submit(text) {
-    while (send.disabled) await new Promise((done) => setTimeout(done, 100));
+  async submit(text, live) {
+    while (send.disabled) {
+      if (!live()) return;
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    if (!live() || document.querySelector("dialog[open]")) return;
     await sendMessage(text);
   },
   onError: (message) => addLine("error", message),
@@ -312,17 +316,26 @@ $("settings-open").addEventListener("click", async () => {
 $("settings-cancel").addEventListener("click", () => dialog.close());
 settings.addEventListener("submit", async (event) => {
   event.preventDefault();
+  const submitButtons = Array.from(
+    settings.querySelectorAll<HTMLButtonElement>('button[type="submit"], button:not([type])'),
+  );
+  if (submitButtons.some((button) => button.disabled)) return;
+  submitButtons.forEach((button) => (button.disabled = true));
   const form = new FormData(settings);
   const config: Config = {
     base_url: String(form.get("base_url")),
     model: String(form.get("model")),
     api_key: String(form.get("api_key")),
   };
+  $("settings-error").textContent = "";
   try {
     await invoke("set_config", { config, clear: clearedKeys(settings, ["api_key"]) });
+    await voice.save();
     dialog.close();
   } catch (error) {
     $("settings-error").textContent = String(error);
+  } finally {
+    submitButtons.forEach((button) => (button.disabled = false));
   }
 });
 

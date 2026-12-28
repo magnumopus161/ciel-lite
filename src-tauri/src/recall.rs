@@ -4,9 +4,14 @@ pub async fn recall_read(window: tauri::Window) -> Result<String, String> {
     if window.label() != "main" {
         return Err("Recall is available in the main window only.".into());
     }
-    tauri::async_runtime::spawn_blocking(read_screens)
-        .await
-        .map_err(|_| "Screen reader stopped.".to_string())?
+    window.set_content_protected(true).map_err(|e| e.to_string())?;
+    let result = tauri::async_runtime::spawn_blocking(|| {
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        read_screens()
+    })
+    .await;
+    let _ = window.set_content_protected(false);
+    result.map_err(|_| "Screen reader stopped.".to_string())?
 }
 
 #[cfg(not(windows))]

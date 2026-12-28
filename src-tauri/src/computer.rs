@@ -294,6 +294,9 @@ mod tests {
             assert!(native::is_blocked_exe(exe), "expected blocked: {exe}");
         }
         assert!(!native::is_blocked_exe("notepad.exe"));
+        assert!(native::foreground_blocked(None));
+        assert!(native::foreground_blocked(Some("consent.exe")));
+        assert!(!native::foreground_blocked(Some("notepad.exe")));
 
         for class in [
             "Edit",

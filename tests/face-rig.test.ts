@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eyeMetrics, faceRig, isRig, mouthMetrics, packRig, parseRig, type EyeSpec } from "../src/face-rig.ts";
+import { closedMouthControlY, eyeMetrics, faceRig, isRig, mouthMetrics, packRig, parseRig, type EyeSpec } from "../src/face-rig.ts";
 
 const sampleEye: EyeSpec = {
   x: 100,
@@ -174,4 +174,11 @@ test("mouthMetrics differentiates vowel shapes and emotional smile curvature", (
 
   assert.ok(mouthMetrics(0, { happy: 1 }).smile > 0.5);
   assert.ok(mouthMetrics(0, { sad: 1 }).smile < -0.5);
+});
+
+test("closedMouthControlY curves downward for happy smiles and upward for frowns", () => {
+  assert.ok(closedMouthControlY(mouthMetrics(0, { happy: 1 }).smile, 12) > 0);
+  assert.ok(closedMouthControlY(mouthMetrics(0, { sad: 1 }).smile, 12) < 0);
+  assert.ok(closedMouthControlY(mouthMetrics(0, { angry: 1 }).smile, 12) < 0);
+  assert.equal(closedMouthControlY(0, 12), 0);
 });

@@ -24,6 +24,7 @@ pub async fn translate(app: AppHandle, text: String, language: String) -> Result
     let name = language_name(&language).ok_or("this reading language is not supported")?;
     let mut config = crate::load_config(&app)?;
     config.persona = TRANSLATOR.into();
+    config.raw_system = true;
     let request = Message { role: "user".into(), content: format!("Translate into {name}:\n{text}") };
     let reply = llm::stream_chat(&config, &[request], &[], &mut crate::tools::Turn::default(), |_| {}).await?;
     // Reasoning models may prefix their thinking.

@@ -14,3 +14,10 @@ export function fit(imageWidth: number, imageHeight: number, maxWidth: number, m
   const scale = Math.min(maxWidth / imageWidth, maxHeight / imageHeight);
   return { width: imageWidth * scale, height: imageHeight * scale };
 }
+
+/** CSS transform-origin vertical anchor for zooming the character canvas. */
+export function zoomOrigin(scalePercent: number, headFraction: number): string {
+  if (scalePercent <= 100) return "bottom";
+  const pct = Math.round(Math.min(0.85, Math.max(0.15, headFraction)) * 100);
+  return `${pct}%`;
+}

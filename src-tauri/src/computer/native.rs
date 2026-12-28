@@ -119,16 +119,26 @@ unsafe fn process_exe(pid: u32) -> Option<String> {
     )
 }
 
+pub(super) fn foreground_blocked(exe: Option<&str>) -> bool {
+    match exe {
+        None => true,
+        Some(name) => is_blocked_exe(name),
+    }
+}
+
 unsafe fn foreground_is_blocked() -> bool {
     let fg = GetForegroundWindow();
     if fg.is_null() {
-        return false;
+        return true;
     }
     let mut pid = 0;
     if GetWindowThreadProcessId(fg, &mut pid) == 0 {
+        return true;
+    }
+    if pid == std::process::id() {
         return false;
     }
-    process_exe(pid).is_some_and(|exe| is_blocked_exe(&exe))
+    foreground_blocked(process_exe(pid).as_deref())
 }
 
 unsafe fn identify(h: HWND) -> Option<Target> {

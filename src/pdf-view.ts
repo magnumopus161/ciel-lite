@@ -38,6 +38,7 @@ let loading: PDFDocumentLoadingTask | undefined;
 let pdf: PDFDocumentProxy | undefined;
 let rendering: RenderTask | undefined;
 let beforeShow = () => {};
+let afterHide = () => {};
 
 function mode(original: boolean) {
   if (original) beforeShow();
@@ -50,6 +51,7 @@ function mode(original: boolean) {
     rendering?.cancel();
     view.replaceChildren();
     location.hash = "book=" + book + "&chapter=" + (Number((el("chapters") as HTMLSelectElement).value) + 1);
+    afterHide();
   }
 }
 
@@ -102,18 +104,25 @@ export const pdfView = {
     loading = pdf = undefined;
     book = "";
   },
-  async open(id: string, stop: () => void) {
+  async open(id: string, stop: () => void, onTextMode: () => void = () => {}) {
     const token = ++revision;
     const blob = await source(id, "get");
     if (!blob || token !== revision) return;
     const [module, data] = await Promise.all([import("./pdf"), blob.arrayBuffer()]);
     if (token !== revision) return;
     loading = module.loadPdf(new Uint8Array(data));
-    const doc = await loading.promise;
+    let doc: PDFDocumentProxy;
+    try {
+      doc = await loading.promise;
+    } catch (error) {
+      if (token === revision) status.textContent = "Could not open PDF. " + String(error);
+      return;
+    }
     if (token !== revision) return;
     pdf = doc;
     book = id;
     beforeShow = stop;
+    afterHide = onTextMode;
     zoom = 1;
     page = Number(localStorage.getItem("pdf-page:" + id)) || 1;
     number.max = String(doc.numPages);

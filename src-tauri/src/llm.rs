@@ -23,6 +23,9 @@ pub struct Config {
     /// The character for this request; empty means the default one. Not part of config.json.
     #[serde(skip)]
     pub persona: String,
+    /// When true, send `persona` verbatim as the system message without emotion/gesture rules.
+    #[serde(skip)]
+    pub raw_system: bool,
 }
 
 impl Default for Config {
@@ -32,6 +35,7 @@ impl Default for Config {
             model: String::new(),
             api_key: String::new(),
             persona: String::new(),
+            raw_system: false,
         }
     }
 }
@@ -42,9 +46,10 @@ pub struct Message {
     pub content: String,
 }
 
-fn request_body(model: &str, persona: &str, messages: &[Message], images: &[String]) -> Value {
+fn request_body(model: &str, persona: &str, raw_system: bool, messages: &[Message], images: &[String]) -> Value {
     let persona = if persona.trim().is_empty() { DEFAULT_PERSONA } else { persona.trim() };
-    let mut all = vec![json!({ "role": "system", "content": format!("{persona}\n{RULES}") })];
+    let system = if raw_system { persona.to_string() } else { format!("{persona}\n{RULES}") };
+    let mut all = vec![json!({ "role": "system", "content": system })];
     all.extend(messages.iter().map(|m| json!({ "role": m.role, "content": m.content })));
     // Screenshots belong to the newest user message only.
     if let (false, Some(last), Some(message)) = (images.is_empty(), all.last_mut(), messages.last()) {
@@ -71,7 +76,7 @@ impl SseParser {
             let line = String::from_utf8_lossy(&line);
             let Some(data) = line.trim().strip_prefix("data:") else { continue };
             let Ok(event) = serde_json::from_str::<Value>(data.trim()) else { continue };
-            if let Some(error) = event.get("error") {
+            if let Some(error) = event.get("error").filter(|v| !v.is_null()) {
                 return Err(format!("The LLM reported an error: {error}"));
             }
             if let Some(text) = event["choices"][0]["delta"]["content"].as_str() {
@@ -96,7 +101,7 @@ pub async fn stream_chat(
         .build()
         .map_err(|e| e.to_string())?;
     let url = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
-    let mut body = request_body(&config.model, &config.persona, messages, images);
+    let mut body = request_body(&config.model, &config.persona, config.raw_system, messages, images);
     turn.extend_body(&mut body);
     let mut request = client.post(url).json(&body);
     if !config.api_key.is_empty() {
@@ -142,17 +147,31 @@ mod tests {
     }
 
     #[test]
+    fn parser_ignores_null_error_field() {
+        let tokens = SseParser::default()
+            .push(b"data: {\"error\":null,\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n")
+            .unwrap();
+        assert_eq!(tokens, ["ok"]);
+    }
+
+    #[test]
     fn a_persona_replaces_the_character_but_not_the_rules() {
-        let body = request_body("m", "You are a cat.", &[], &[]);
+        let body = request_body("m", "You are a cat.", false, &[], &[]);
         let system = body["messages"][0]["content"].as_str().unwrap();
         assert!(system.starts_with("You are a cat.") && system.ends_with(RULES));
         assert!(!system.contains(DEFAULT_PERSONA));
     }
 
     #[test]
+    fn raw_system_omits_mood_rules() {
+        let body = request_body("m", "Return JSON.", true, &[], &[]);
+        assert_eq!(body["messages"][0]["content"], "Return JSON.");
+    }
+
+    #[test]
     fn images_attach_only_to_the_last_message() {
         let message = |text: &str| Message { role: "user".into(), content: text.into() };
-        let body = request_body("m", "", &[message("a"), message("b")], &["data:x".into()]);
+        let body = request_body("m", "", false, &[message("a"), message("b")], &["data:x".into()]);
         assert_eq!(body["messages"][1]["content"], "a");
         assert_eq!(body["messages"][2]["content"][0]["text"], "b");
         assert_eq!(body["messages"][2]["content"][1]["image_url"]["url"], "data:x");

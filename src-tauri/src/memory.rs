@@ -69,18 +69,28 @@ gì hả hay không là lại làm lên mà mình một muốn này nào nên nh
 tôi thế thì trong và vào vậy về với vẫn \
 a an and are as at be but by can do for from have how i if in is it me my no not of on or so that the this to was we what when where which who why will with you your";
 
-/// Lowercased words; combining marks stay inside their word so decomposed Vietnamese is not split.
+/// Lowercased words in appearance order; combining marks stay inside their word so decomposed Vietnamese is not split.
 pub(crate) fn words(text: &str) -> Vec<String> {
-    let mut words: Vec<String> = text
-        .to_lowercase()
+    let mut seen = std::collections::HashSet::new();
+    text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric() && !('\u{300}'..='\u{36f}').contains(&c))
         .filter(|w| !w.is_empty())
         .map(String::from)
-        .collect();
-    words.sort();
-    words.dedup();
-    words.truncate(24);
-    words
+        .filter(|w| seen.insert(w.clone()))
+        .take(24)
+        .collect()
+}
+
+/// Content words in appearance order, filtering short tokens and stopwords before truncating.
+pub(crate) fn keywords(text: &str) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric() && !('\u{300}'..='\u{36f}').contains(&c))
+        .filter(|w| w.chars().count() > 1 && !STOPWORDS.split(' ').any(|s| s == *w))
+        .map(String::from)
+        .filter(|w| seen.insert(w.clone()))
+        .take(24)
+        .collect()
 }
 
 fn clip(text: &str, chars: usize) -> String {
@@ -220,8 +230,7 @@ impl Db {
 
     /// Searches every conversation, leaving out the newest ones of `chat`, which are sent along anyway.
     fn relevant(&self, query: &str, chat: i64, skip_newest: usize) -> rusqlite::Result<Vec<Exchange>> {
-        let mut words = words(query);
-        words.retain(|w| w.chars().count() > 1 && !STOPWORDS.split(' ').any(|s| s == w));
+        let words = keywords(query);
         // One shared Vietnamese syllable means little; ask for two when the query has them.
         let ids = self.matching(&words, words.len().clamp(1, 2))?;
         let recent: Vec<i64> = self.newest_in(chat, skip_newest)?.iter().map(|e| e.id).collect();
@@ -748,5 +757,11 @@ mod tests {
     #[test]
     fn nothing_remembered_means_no_context() {
         assert!(db().context(1, 0, &[message("user", "chào")]).unwrap().is_none());
+    }
+
+    #[test]
+    fn keywords_filters_stopwords_before_truncating() {
+        let query = "a the and or but if in is it of on so to we for can are was not you your with what when where zebra xylophone";
+        assert_eq!(keywords(query), ["zebra", "xylophone"]);
     }
 }

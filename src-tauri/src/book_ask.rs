@@ -325,6 +325,10 @@ pub fn book_model(app: AppHandle) -> Result<String, String> {
     Ok(format!("{} ({})", url.host_str().unwrap_or_default(), config.model))
 }
 
+fn clean_summary(raw: &str) -> String {
+    clip(raw.rsplit("</think>").next().unwrap_or_default().trim(), 1500)
+}
+
 /// Only the requested chapter may be sent. Reuse prior summaries offline.
 #[tauri::command]
 pub async fn book_prepare(app: AppHandle, book: String, chapter: usize) -> Result<String, String> {
@@ -345,7 +349,7 @@ pub async fn book_prepare(app: AppHandle, book: String, chapter: usize) -> Resul
         ) }),
     ];
     let summary = stream(&config, &messages, || true, |_| {}).await?;
-    let summary = clip(summary.trim(), 1500);
+    let summary = clean_summary(&summary);
     if summary.is_empty() {
         return Err("The model returned no summary.".into());
     }
@@ -433,7 +437,7 @@ mod tests {
             socket.write_all((head + reply).as_bytes()).unwrap();
             drop(stalled);
         });
-        let config = Config { base_url: url, model: "m".into(), api_key: String::new(), persona: String::new() };
+        let config = Config { base_url: url, model: "m".into(), api_key: String::new(), persona: String::new(), raw_system: false };
         let started = tauri::async_runtime::block_on(async {
             let race = race(|| request(&config, &[]), Some(Duration::from_millis(100)));
             tokio::time::timeout(Duration::from_secs(5), race).await

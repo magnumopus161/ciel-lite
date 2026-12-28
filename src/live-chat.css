@@ -12,4 +12,5 @@
 #live article, #live-compose { background: var(--sunken); border-radius: 16px; padding: 14px; margin-bottom: 10px; }
 #live article p, #live blockquote { white-space: pre-wrap; unicode-bidi: plaintext; margin: 6px 0 12px; user-select: text; }
 #live article button { background: var(--surface); }
+#live-compose input, #live-compose button.border { background: var(--surface); }
 #live blockquote { border-left: 3px solid var(--sky); padding-left: 10px; }

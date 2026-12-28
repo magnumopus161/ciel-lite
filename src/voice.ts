@@ -72,7 +72,7 @@ export function initVoice(
   }
 
   /** One sentence's audio, collected while Rust downloads it. */
-  function download(text: string, lang: string, mine: number) {
+  function download(text: string, lang: string, mine: number, cancelled: () => boolean) {
     const audio = { chunks: [] as ArrayBuffer[], done: false, error: null as unknown, changed: () => {}, start };
     function start() {
       return new Promise<void>((resolve) => {
@@ -82,14 +82,19 @@ export function initVoice(
           audio.changed();
           resolve();
         };
-        if (mine !== turn) return finish();
+        if (mine !== turn || cancelled()) return finish();
         const onChunk = new Channel<ArrayBuffer>((data) => {
           if (!data.byteLength) return finish(); // the empty message ends the audio
           audio.chunks.push(data);
           audio.changed();
         });
         const words = lang ? invoke<string>("translate", { text, language: lang }) : Promise.resolve(text);
-        words.then((spoken) => invoke("speak", { text: spoken, turn: mine, onChunk })).catch(finish);
+        words
+          .then((spoken) => {
+            if (mine !== turn || cancelled()) return finish();
+            return invoke("speak", { text: spoken, turn: mine, onChunk });
+          })
+          .catch(finish);
       });
     }
     return audio;
@@ -170,7 +175,7 @@ export function initVoice(
       // One download at a time, each starting when the one before it ends: a
       // local server slows down when asked for two sentences at once.
       const lang = language();
-      const audio = config!.tts_url.trim() ? download(text, lang, mine) : null;
+      const audio = config!.tts_url.trim() ? download(text, lang, mine, () => failed) : null;
       if (audio) downloads = downloads.then(audio.start);
       waiting++;
       queue = queue.then(async () => {
@@ -211,7 +216,7 @@ export function initVoice(
     load().catch((error) => onError(String(error)));
     window.addEventListener("focus", () => void load());
     document.addEventListener("keydown", (event) => event.key === "Escape" && stop());
-    return { reply, stop, speaking: () => waiting > 0 };
+    return { reply, stop, speaking: () => waiting > 0, save: async () => {} };
   }
 
   // ---- push-to-talk ----
@@ -260,9 +265,10 @@ export function initVoice(
     held = true;
     busy = true;
     stop();
+    let release = () => {};
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const release = () => stream.getTracks().forEach((track) => track.stop());
+      release = () => stream.getTracks().forEach((track) => track.stop());
       // Released while the microphone (or its permission prompt) was still opening.
       if (!held) {
         release();
@@ -282,6 +288,7 @@ export function initVoice(
       talk.setAttribute("aria-pressed", "true");
       status.textContent = "Listening";
     } catch (error) {
+      release();
       held = false;
       busy = false;
       onError(`Cannot use the microphone: ${error}`);
@@ -339,6 +346,7 @@ export function initVoice(
   preset("tts-gemini", { tts_url: gemini, tts_model: "gemini-3.8-flash-lite-tts", tts_voice: "Kore", tts_key: "" });
   preset("stt-gemini", { stt_url: gemini, stt_model: "gemini-3.1-flash-lite", stt_key: "" });
   preset("tts-local", { tts_url: "http://127.0.0.1:8123/v1", tts_model: "vieneu-v3-turbo", tts_voice: "Mai Anh", tts_key: "" });
+  $("tts-local").addEventListener("click", () => (field("tts_key_clear").checked = true));
   for (const id of ["tts-gemini", "tts-local"]) $(id).addEventListener("click", () => (field("tts_enabled").checked = true));
   preset("stt-local", { stt_url: "http://127.0.0.1:8081/v1", stt_model: "whisper-1", stt_language: "", stt_key: "" });
   $("stt-local").addEventListener("click", () => (field("stt_key_clear").checked = true));
@@ -355,7 +363,7 @@ export function initVoice(
     try {
       const audio = Array.from(new Uint8Array(await file.arrayBuffer()));
       const [url, key] = [field("tts_url").value, field("tts_key").value];
-      await invoke("clone_voice", { url, key, name, fileName: file.name, audio });
+      await invoke("clone_voice", { url, key, clear: field("tts_key_clear").checked, name, fileName: file.name, audio });
       field("tts_voice").value = name;
       note.textContent = `Added the voice "${name}". Press Save to use it.`;
     } catch (error) {
@@ -376,7 +384,7 @@ export function initVoice(
       showKey(form, "stt_key", stt_key_set);
     }, report);
   });
-  form.addEventListener("submit", () => {
+  async function save() {
     if (!config) return; // never loaded: do not overwrite the file with blank fields
     const { tts_key_set, stt_key_set, ...shown } = config;
     const next = Object.fromEntries(
@@ -386,13 +394,14 @@ export function initVoice(
       ]),
     ) as VoiceConfig;
     const clear = clearedKeys(form, ["tts_key", "stt_key"]);
-    invoke("set_voice_config", { config: next, clear }).then(load).catch(report);
-  });
+    await invoke("set_voice_config", { config: next, clear });
+    await load();
+  }
 
   idle();
   load().catch(report);
   /** A reply is being read aloud. */
   const speaking = () => waiting > 0;
 
-  return { reply, stop, speaking };
+  return { reply, stop, speaking, save };
 }

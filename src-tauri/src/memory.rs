@@ -287,7 +287,9 @@ impl Db {
     }
 
     fn clear(&self) -> rusqlite::Result<()> {
-        self.conn.execute_batch("BEGIN; DELETE FROM turns; DELETE FROM summaries; DELETE FROM profile; COMMIT;")
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute_batch("DELETE FROM turns; DELETE FROM summaries; DELETE FROM profile;")?;
+        tx.commit()
     }
 
     /// The newest past session without a summary, with the end of its transcript.
@@ -468,7 +470,10 @@ async fn summarize(app: &AppHandle, config: &Config) -> Result<(), String> {
              Return only the summary.\n\n{transcript}"
         ),
     };
-    let reply = llm::stream_chat(config, &[request], &[], &mut crate::tools::Turn::default(), |_| {}).await?;
+    let mut config = config.clone();
+    config.persona = "You summarize past conversations neutrally and concisely. Return only the summary.".into();
+    config.raw_system = true;
+    let reply = llm::stream_chat(&config, &[request], &[], &mut crate::tools::Turn::default(), |_| {}).await?;
     // Reasoning models may prefix their thinking.
     let reply = crate::mood::strip(&reply);
     let summary = clip(reply.rsplit("</think>").next().unwrap_or("").trim(), 1200);

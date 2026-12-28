@@ -172,6 +172,7 @@ fn client() -> &'static Client {
     static CLIENT: OnceLock<Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
         Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
             .read_timeout(Duration::from_secs(60))
             .pool_idle_timeout(Duration::from_secs(300))
@@ -181,7 +182,7 @@ fn client() -> &'static Client {
 }
 
 fn is_gemini(config: &Config) -> bool {
-    reqwest::Url::parse(&config.base_url)
+    reqwest::Url::parse(config.base_url.trim())
         .is_ok_and(|u| u.scheme() == "https" && u.host_str() == Some("generativelanguage.googleapis.com"))
 }
 
@@ -191,7 +192,7 @@ fn request(config: &Config, messages: &[Value]) -> RequestBuilder {
     if is_gemini(config) && config.model.starts_with("gemini-3") {
         body["reasoning_effort"] = "minimal".into();
     }
-    let url = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
+    let url = format!("{}/chat/completions", config.base_url.trim().trim_end_matches('/'));
     let request = client().post(url).json(&body);
     if config.api_key.is_empty() {
         request
@@ -222,7 +223,11 @@ async fn start(request: RequestBuilder) -> Result<Started, String> {
     let mut parser = SseParser::default();
     loop {
         let Some(chunk) = body.next().await else {
-            return Ok(Started { tokens: Vec::new(), body, parser });
+            let tail = parser.finish()?;
+            if tail.iter().any(|t| !t.is_empty()) {
+                return Ok(Started { tokens: tail, body, parser });
+            }
+            return Err("The LLM returned an empty response.".into());
         };
         let tokens = parser.push(&chunk.map_err(|e| format!("the connection dropped midway: {e}"))?)?;
         if tokens.iter().any(|t| !t.is_empty()) {
@@ -247,18 +252,25 @@ async fn race(make: impl Fn() -> RequestBuilder, hedge: Option<Duration>) -> Res
     }
 }
 
-/// Streams one reply. `wanted` turning false abandons it.
-pub async fn stream(
+/// Streams one reply. `wanted` turning false or `cancel` completing abandons it.
+pub async fn stream_cancellable(
     config: &Config,
     messages: &[Value],
     wanted: impl Fn() -> bool,
+    cancel: impl std::future::Future<Output = ()>,
     mut on_token: impl FnMut(&str),
 ) -> Result<String, String> {
+    if !wanted() {
+        return Err("cancelled".into());
+    }
     // A local server would only be slowed by a second copy of the work.
     let hedge = is_gemini(config).then_some(HEDGE);
-    let started = tokio::time::timeout(FIRST_TOKEN_LIMIT, race(|| request(config, messages), hedge))
-        .await
-        .map_err(|_| "the LLM did not answer within 30 seconds")??;
+    let started = tokio::select! {
+        _ = cancel => return Err("cancelled".into()),
+        res = tokio::time::timeout(FIRST_TOKEN_LIMIT, race(|| request(config, messages), hedge)) => {
+            res.map_err(|_| "the LLM did not answer within 30 seconds")??
+        }
+    };
     let Started { tokens, mut body, mut parser } = started;
     let mut full = String::new();
     let mut emit = |tokens: Vec<String>| {
@@ -267,6 +279,9 @@ pub async fn stream(
             full.push_str(&token);
         }
     };
+    if !wanted() {
+        return Err("cancelled".into());
+    }
     emit(tokens);
     while let Some(chunk) = body.next().await {
         if !wanted() {
@@ -274,15 +289,36 @@ pub async fn stream(
         }
         emit(parser.push(&chunk.map_err(|e| format!("the connection dropped midway: {e}"))?)?);
     }
+    if !wanted() {
+        return Err("cancelled".into());
+    }
+    emit(parser.finish()?);
     Ok(full)
+}
+
+/// Streams one reply. `wanted` turning false abandons it.
+pub async fn stream(
+    config: &Config,
+    messages: &[Value],
+    wanted: impl Fn() -> bool,
+    on_token: impl FnMut(&str),
+) -> Result<String, String> {
+    stream_cancellable(config, messages, wanted, futures_util::future::pending::<()>(), on_token).await
 }
 
 // ---- commands ----
 
-#[derive(Default)]
 pub struct Asking {
     /// Bumped by each question, so an older reply stops streaming.
     newest: AtomicU64,
+    changed: tokio::sync::watch::Sender<u64>,
+}
+
+impl Default for Asking {
+    fn default() -> Self {
+        let (changed, _) = tokio::sync::watch::channel(0);
+        Self { newest: AtomicU64::new(0), changed }
+    }
 }
 
 #[tauri::command]
@@ -293,10 +329,15 @@ pub async fn book_ask(
     on_token: Channel<String>,
 ) -> Result<String, String> {
     let id = asking.newest.fetch_add(1, Ordering::SeqCst) + 1;
+    let _ = asking.changed.send(id);
+    let mut rx = asking.changed.subscribe();
+    let cancel = async move {
+        let _ = rx.wait_for(|&v| v != id).await;
+    };
     let config = crate::load_config(&app)?;
     let messages = with_db(&app, |db| messages(db, &ask))?;
     let wanted = || asking.newest.load(Ordering::SeqCst) == id;
-    stream(&config, &messages, wanted, |token| {
+    stream_cancellable(&config, &messages, wanted, cancel, |token| {
         let _ = on_token.send(token.to_string());
     })
     .await
@@ -306,7 +347,7 @@ pub async fn book_ask(
 #[tauri::command]
 pub async fn book_warm(app: AppHandle) -> Result<(), String> {
     let config = crate::load_config(&app)?;
-    let mut request = client().get(format!("{}/models", config.base_url.trim_end_matches('/')));
+    let mut request = client().get(format!("{}/models", config.base_url.trim().trim_end_matches('/')));
     if !config.api_key.is_empty() {
         request = request.bearer_auth(&config.api_key);
     }
@@ -321,7 +362,7 @@ pub async fn book_warm(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn book_model(app: AppHandle) -> Result<String, String> {
     let config = crate::load_config(&app)?;
-    let url = reqwest::Url::parse(&config.base_url).map_err(|e| e.to_string())?;
+    let url = reqwest::Url::parse(config.base_url.trim()).map_err(|e| e.to_string())?;
     Ok(format!("{} ({})", url.host_str().unwrap_or_default(), config.model))
 }
 
@@ -443,6 +484,47 @@ mod tests {
             tokio::time::timeout(Duration::from_secs(5), race).await
         });
         assert_eq!(started.unwrap().map(|s| s.tokens).unwrap(), ["xin chào"]);
+    }
+
+    #[test]
+    fn empty_eof_does_not_win_over_healthy_twin() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut empty, _) = listener.accept().unwrap();
+            let _ = empty.read(&mut [0; 4096]);
+            let (mut good, _) = listener.accept().unwrap();
+            let _ = good.read(&mut [0; 4096]);
+            empty
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .unwrap();
+            drop(empty);
+            std::thread::sleep(Duration::from_millis(30));
+            let reply = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n";
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", reply.len());
+            good.write_all((head + reply).as_bytes()).unwrap();
+        });
+        let config = Config { base_url: url, model: "m".into(), ..Default::default() };
+        let started = tauri::async_runtime::block_on(async {
+            race(|| request(&config, &[]), Some(Duration::from_millis(50))).await
+        });
+        assert_eq!(started.unwrap().tokens, ["ok"]);
+    }
+
+    #[test]
+    fn superseded_request_returns_cancelled() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            if let Ok((_stalled, _)) = listener.accept() {
+                std::thread::sleep(Duration::from_secs(2));
+            }
+        });
+        let config = Config { base_url: url, model: "m".into(), ..Default::default() };
+        let res = tauri::async_runtime::block_on(async {
+            stream_cancellable(&config, &[], || true, async { tokio::time::sleep(Duration::from_millis(30)).await }, |_| {}).await
+        });
+        assert_eq!(res.unwrap_err(), "cancelled");
     }
 
     /// Real numbers for this path with a synthetic book. Run by hand:

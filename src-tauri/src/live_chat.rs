@@ -357,10 +357,11 @@ async fn discord(
                 if !after.is_empty() {
                     req = req.query(&[("after", &after)]);
                 }
-                let data = match http_checked(req).await {
+                let (had_failures, data) = match http_checked(req).await {
                     Ok(data) => {
+                        let had = failures > 0;
                         failures = 0;
-                        data
+                        (had, data)
                     }
                     Err(err) => {
                         let (retry_after, fatal_status, msg) = match err {
@@ -391,7 +392,7 @@ async fn discord(
                     ingest(&mut inbox, m);
                     if let Some(id) = m["id"].as_str() { after = id.into(); }
                 }
-                if !inbox.connected {
+                if !inbox.connected || had_failures {
                     inbox.connected = true;
                     inbox.status = "Connected".into();
                 }

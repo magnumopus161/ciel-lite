@@ -25,6 +25,8 @@ export function initHandsFree({ answering, interrupt, submit, onError }: Host) {
   let close: (() => void) | null = null;
   let session = 0; // bumped on every switch, so a slow start or transcript is dropped
   let queue = Promise.resolve();
+  let active = false;
+  let pending = 0;
 
   const show = (text: string) => (state.textContent = text);
 
@@ -33,10 +35,15 @@ export function initHandsFree({ answering, interrupt, submit, onError }: Host) {
 
   async function start(mine: number) {
     const config = await invoke<{ stt_enabled: boolean }>("get_voice_config");
+    if (mine !== session) return;
     if (!config.stt_enabled) throw new Error("turn on speech recognition in Settings, Listen tab");
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
+    if (mine !== session) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
     let context: AudioContext;
     try {
       context = new AudioContext({ sampleRate: RATE });
@@ -51,52 +58,65 @@ export function initHandsFree({ answering, interrupt, submit, onError }: Host) {
     try {
       await context.audioWorklet.addModule("/pcm-worklet.js");
       await context.resume();
+      if (mine !== session) return release();
+
+      const vad = createVad(RATE, answering);
+      const node = new AudioWorkletNode(context, "pcm", { numberOfOutputs: 0 });
+      node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+        if (mine !== session) return;
+        if (document.querySelector("dialog[open]")) {
+          vad.reset();
+          active = false;
+          return;
+        }
+        // Without barge-in the microphone is deaf while the assistant answers.
+        if (answering() && !bargeIn.checked) {
+          vad.reset();
+          active = false;
+          return show("Waiting for the reply to finish");
+        }
+        if (state.textContent === "Waiting for the reply to finish") show("Listening");
+        const event = vad.push(data);
+        if (!event) return;
+        if (event.type === "start") {
+          active = true;
+          if (answering()) interrupt();
+          show("Recording what you say");
+        } else {
+          active = false;
+          show("Listening");
+          if (event.type === "end") send(event.samples, mine);
+        }
+      };
+      context.createMediaStreamSource(stream).connect(node);
+      if (mine !== session) return release();
+      close = release;
+      show("Listening");
     } catch (error) {
       release();
       throw error;
     }
-    if (mine !== session) return release();
-    close = release;
-
-    const vad = createVad(RATE, answering);
-    const node = new AudioWorkletNode(context, "pcm", { numberOfOutputs: 0 });
-    node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-      if (mine !== session) return;
-      // Without barge-in the microphone is deaf while the assistant answers.
-      if (answering() && !bargeIn.checked) {
-        vad.reset();
-        return show("Waiting for the reply to finish");
-      }
-      if (state.textContent === "Waiting for the reply to finish") show("Listening");
-      const event = vad.push(data);
-      if (!event) return;
-      if (event.type === "start") {
-        if (answering()) interrupt();
-        show("Recording what you say");
-      } else {
-        show("Listening");
-        if (event.type === "end") send(event.samples, mine);
-      }
-    };
-    context.createMediaStreamSource(stream).connect(node);
-    show("Listening");
   }
 
   function send(samples: Float32Array, mine: number) {
     // Transcribed one at a time, so sentences arrive in the order they were said.
+    pending++;
     queue = queue.then(async () => {
-      if (mine !== session) return;
       try {
+        if (mine !== session) return;
         const text = await invoke<string>("transcribe", encodeWav(samples, RATE));
         if (mine === session && text) await submit(text, () => mine === session);
       } catch (error) {
         onError(`Could not recognize speech: ${error}`);
+      } finally {
+        pending--;
       }
     });
   }
 
   function stop() {
     session++;
+    active = false;
     close?.();
     close = null;
   }
@@ -120,4 +140,5 @@ export function initHandsFree({ answering, interrupt, submit, onError }: Host) {
   toggle.checked = false;
   toggle.addEventListener("change", apply);
   apply();
+  return { busy: () => active || pending > 0 };
 }

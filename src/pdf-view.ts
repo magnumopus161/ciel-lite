@@ -104,7 +104,7 @@ export const pdfView = {
     loading = pdf = undefined;
     book = "";
   },
-  async open(id: string, stop: () => void, onTextMode: () => void = () => {}) {
+  async open(id: string, stop: () => void, onTextMode: () => void = () => {}, onError: (message: string) => void = () => {}) {
     const token = ++revision;
     const blob = await source(id, "get");
     if (!blob || token !== revision) return;
@@ -115,7 +115,9 @@ export const pdfView = {
     try {
       doc = await loading.promise;
     } catch (error) {
-      if (token === revision) status.textContent = "Could not open PDF. " + String(error);
+      void loading?.destroy();
+      loading = undefined;
+      if (token === revision) onError("Could not open PDF. " + String(error));
       return;
     }
     if (token !== revision) return;

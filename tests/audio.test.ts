@@ -70,6 +70,20 @@ test("anything but PCM WAV is left to be decoded whole", () => {
   const wav = wavStream();
   assert.equal(wav.push(new TextEncoder().encode("ID3 not a wave file")), null);
   assert.equal(wav.whole, true);
+
+  const shortFmt = new Uint8Array(24);
+  shortFmt.set(new TextEncoder().encode("RIFF"), 0);
+  shortFmt.set(new TextEncoder().encode("WAVE"), 8);
+  shortFmt.set(new TextEncoder().encode("fmt "), 12);
+  new DataView(shortFmt.buffer).setUint32(16, 4, true);
+  const badFmt = wavStream();
+  assert.equal(badFmt.push(shortFmt), null);
+  assert.equal(badFmt.whole, true);
+
+  const zeroRate = encodeWav(new Float32Array([0, 0.5]), 0);
+  const badRate = wavStream();
+  assert.equal(badRate.push(zeroRate), null);
+  assert.equal(badRate.whole, true);
 });
 
 test("a clip's file name becomes an accepted voice name", () => {

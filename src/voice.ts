@@ -59,6 +59,7 @@ export function initVoice(
   // speechSynthesis gives no samples, so the mouth just flaps while it talks.
   function sayLocally(text: string, lang: string, mine: number) {
     return new Promise<void>((resolve) => {
+      if (mine !== turn) return resolve();
       utterance = new SpeechSynthesisUtterance(text);
       const match = speechSynthesis.getVoices().find((v) => v.lang.startsWith(lang));
       if (match) utterance.voice = match;
@@ -72,11 +73,12 @@ export function initVoice(
   }
 
   /** One sentence's audio, collected while Rust downloads it. */
-  function download(text: string, lang: string, mine: number, cancelled: () => boolean) {
+  function download(text: string, lang: string, mine: number, cancelled: () => boolean, onFail: () => void) {
     const audio = { chunks: [] as ArrayBuffer[], done: false, error: null as unknown, changed: () => {}, start };
     function start() {
       return new Promise<void>((resolve) => {
         const finish = (error?: unknown) => {
+          if (error !== undefined) onFail();
           audio.error ??= error;
           audio.done = true;
           audio.changed();
@@ -141,21 +143,24 @@ export function initVoice(
       schedule(buffer);
     }
 
-    while (mine === turn) {
-      if (read < audio.chunks.length) {
-        const pcm = wav.push(new Uint8Array(audio.chunks[read++]));
-        if (pcm) queuePcm(pcm);
-      } else if (audio.done && wav.whole && !decoded && !audio.error) {
-        decoded = true;
-        const buffer = await context.decodeAudioData(await new Blob(audio.chunks).arrayBuffer());
-        if (mine === turn) schedule(buffer);
-      } else if (audio.done && !playing) {
-        break;
-      } else {
-        await new Promise<void>((resolve) => (wake = audio.changed = resolve));
+    try {
+      while (mine === turn) {
+        if (read < audio.chunks.length) {
+          const pcm = wav.push(new Uint8Array(audio.chunks[read++]));
+          if (pcm) queuePcm(pcm);
+        } else if (audio.done && wav.whole && !decoded && !audio.error) {
+          decoded = true;
+          const buffer = await context.decodeAudioData(await new Blob(audio.chunks).arrayBuffer());
+          if (mine === turn) schedule(buffer);
+        } else if (audio.done && !playing) {
+          break;
+        } else {
+          await new Promise<void>((resolve) => (wake = audio.changed = resolve));
+        }
       }
+    } finally {
+      analyser.disconnect();
     }
-    analyser.disconnect();
     if (audio.error) throw audio.error;
   }
 
@@ -175,7 +180,9 @@ export function initVoice(
       // One download at a time, each starting when the one before it ends: a
       // local server slows down when asked for two sentences at once.
       const lang = language();
-      const audio = config!.tts_url.trim() ? download(text, lang, mine, () => failed) : null;
+      const audio = config!.tts_url.trim()
+        ? download(text, lang, mine, () => failed, () => { failed = true; })
+        : null;
       if (audio) downloads = downloads.then(audio.start);
       waiting++;
       queue = queue.then(async () => {
@@ -183,7 +190,11 @@ export function initVoice(
         if (failed) return void waiting--;
         try {
           if (audio) await play(audio, mine);
-          else await sayLocally(lang ? await invoke<string>("translate", { text, language: lang }) : text, lang || "en", mine);
+          else {
+            const spoken = lang ? await invoke<string>("translate", { text, language: lang }) : text;
+            if (mine !== turn) return;
+            await sayLocally(spoken, lang || "en", mine);
+          }
           if (mine === turn) avatar.setMouth(null);
         } catch (error) {
           failed = true;
@@ -214,9 +225,9 @@ export function initVoice(
   if (!talk) {
     const load = () => invoke<VoiceConfig>("get_voice_config").then((c) => (config = { ...c, tts_enabled: true }));
     load().catch((error) => onError(String(error)));
-    window.addEventListener("focus", () => void load());
+    window.addEventListener("focus", () => void load().catch((error) => onError(String(error))));
     document.addEventListener("keydown", (event) => event.key === "Escape" && stop());
-    return { reply, stop, speaking: () => waiting > 0, save: async () => {} };
+    return { reply, stop, speaking: () => waiting > 0, recording: () => false, save: async () => {}, loadForm: async () => {} };
   }
 
   // ---- push-to-talk ----
@@ -318,7 +329,6 @@ export function initVoice(
     if (!event.repeat) void press();
   });
   talk.addEventListener("keyup", (event) => isHoldKey(event) && letGo());
-  document.addEventListener("keydown", (event) => event.key === "Escape" && stop());
 
   // ---- settings ----
   function apply(next: VoiceConfig) {
@@ -372,18 +382,18 @@ export function initVoice(
     clip.value = "";
   });
 
-  $("settings-open").addEventListener("click", () => {
+  async function loadForm() {
     note.textContent = "";
-    load().then(() => {
-      const { tts_key_set, stt_key_set, ...shown } = config!;
-      for (const [name, value] of Object.entries(shown)) {
-        if (typeof value === "boolean") field(name).checked = value;
-        else field(name).value = value;
-      }
-      showKey(form, "tts_key", tts_key_set);
-      showKey(form, "stt_key", stt_key_set);
-    }, report);
-  });
+    await load();
+    const { tts_key_set, stt_key_set, ...shown } = config!;
+    for (const [name, value] of Object.entries(shown)) {
+      if (typeof value === "boolean") field(name).checked = value;
+      else field(name).value = value;
+    }
+    showKey(form, "tts_key", tts_key_set);
+    showKey(form, "stt_key", stt_key_set);
+  }
+
   async function save() {
     if (!config) return; // never loaded: do not overwrite the file with blank fields
     const { tts_key_set, stt_key_set, ...shown } = config;
@@ -402,6 +412,7 @@ export function initVoice(
   load().catch(report);
   /** A reply is being read aloud. */
   const speaking = () => waiting > 0;
+  const recording = () => held || busy;
 
-  return { reply, stop, speaking, save };
+  return { reply, stop, speaking, recording, save, loadForm };
 }

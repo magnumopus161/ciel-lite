@@ -95,9 +95,10 @@ export function createAvatar(canvas: HTMLCanvasElement) {
   }
 
   function syncOrigin() {
+    const settled = Math.abs(sit - (sitting ? 1 : 0)) <= 0.01;
     const key = `${scalePercent}:${canvas.clientWidth}x${canvas.clientHeight}:${live ? "l" : vrm ? "v" : picture ? "p" : "b"}:${sitting ? 1 : 0}`;
-    if (key !== originKey) {
-      originKey = key;
+    if (!settled || key !== originKey) {
+      if (settled) originKey = key;
       canvas.parentElement?.style.setProperty("--model-origin", zoomOrigin(scalePercent, headFraction()));
     }
   }
@@ -264,6 +265,7 @@ export function createAvatar(canvas: HTMLCanvasElement) {
   });
 
   function removeCharacter() {
+    originKey = "";
     live?.dispose();
     live = null;
     canvas.style.opacity = "";

@@ -67,22 +67,59 @@ pub(crate) struct SseParser {
     calls: CallBuffer,
 }
 
+const MAX_SSE_BUFFER: usize = 256 * 1024;
+
 impl SseParser {
+    fn parse_line(&mut self, line: &str, tokens: &mut Vec<String>) -> Result<(), String> {
+        let trimmed = line.trim();
+        let Some(data) = trimmed.strip_prefix("data:") else {
+            return Ok(());
+        };
+        let Ok(event) = serde_json::from_str::<Value>(data.trim()) else {
+            return Ok(());
+        };
+        if let Some(error) = event.get("error").filter(|v| !v.is_null()) {
+            return Err(format!("The LLM reported an error: {error}"));
+        }
+        if let Some(text) = event["choices"][0]["delta"]["content"].as_str() {
+            tokens.push(text.to_string());
+        }
+        self.calls.push(&event["choices"][0]["delta"]["tool_calls"]);
+        Ok(())
+    }
+
     pub(crate) fn push(&mut self, chunk: &[u8]) -> Result<Vec<String>, String> {
         self.buffer.extend_from_slice(chunk);
         let mut tokens = Vec::new();
         while let Some(end) = self.buffer.iter().position(|&b| b == b'\n') {
             let line: Vec<u8> = self.buffer.drain(..=end).collect();
             let line = String::from_utf8_lossy(&line);
-            let Some(data) = line.trim().strip_prefix("data:") else { continue };
-            let Ok(event) = serde_json::from_str::<Value>(data.trim()) else { continue };
+            self.parse_line(&line, &mut tokens)?;
+        }
+        if self.buffer.len() > MAX_SSE_BUFFER {
+            return Err("The LLM stream line was too large.".into());
+        }
+        Ok(tokens)
+    }
+
+    /// Parses any trailing unterminated SSE line (or raw JSON error body) left at EOF.
+    pub(crate) fn finish(&mut self) -> Result<Vec<String>, String> {
+        let mut tokens = Vec::new();
+        if self.buffer.is_empty() {
+            return Ok(tokens);
+        }
+        let rest = std::mem::take(&mut self.buffer);
+        let line = String::from_utf8_lossy(&rest);
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            return Ok(tokens);
+        }
+        if trimmed.starts_with("data:") {
+            self.parse_line(trimmed, &mut tokens)?;
+        } else if let Ok(event) = serde_json::from_str::<Value>(trimmed) {
             if let Some(error) = event.get("error").filter(|v| !v.is_null()) {
                 return Err(format!("The LLM reported an error: {error}"));
             }
-            if let Some(text) = event["choices"][0]["delta"]["content"].as_str() {
-                tokens.push(text.to_string());
-            }
-            self.calls.push(&event["choices"][0]["delta"]["tool_calls"]);
         }
         Ok(tokens)
     }
@@ -96,11 +133,12 @@ pub async fn stream_chat(
     mut on_token: impl FnMut(&str),
 ) -> Result<String, String> {
     let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(120))
         .build()
         .map_err(|e| e.to_string())?;
-    let url = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
+    let url = format!("{}/chat/completions", config.base_url.trim().trim_end_matches('/'));
     let mut body = request_body(&config.model, &config.persona, config.raw_system, messages, images);
     turn.extend_body(&mut body);
     let mut request = client.post(url).json(&body);
@@ -122,6 +160,10 @@ pub async fn stream_chat(
             on_token(&token);
             full.push_str(&token);
         }
+    }
+    for token in parser.finish()? {
+        on_token(&token);
+        full.push_str(&token);
     }
     turn.calls = parser.calls.finish();
     Ok(full)
@@ -152,6 +194,22 @@ mod tests {
             .push(b"data: {\"error\":null,\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n")
             .unwrap();
         assert_eq!(tokens, ["ok"]);
+    }
+
+    #[test]
+    fn parser_flushes_unterminated_final_line_and_error_on_finish() {
+        let mut p = SseParser::default();
+        assert!(p.push(b"data: {\"choices\":[{\"delta\":{\"content\":\"tail\"}}]}").unwrap().is_empty());
+        assert_eq!(p.finish().unwrap(), ["tail"]);
+        let mut err_p = SseParser::default();
+        assert!(err_p.push(b"{\"error\":\"bad\"}").unwrap().is_empty());
+        assert!(err_p.finish().unwrap_err().contains("bad"));
+    }
+
+    #[test]
+    fn parser_rejects_oversized_unterminated_line() {
+        let mut p = SseParser::default();
+        assert!(p.push(&vec![b'a'; MAX_SSE_BUFFER + 1]).is_err());
     }
 
     #[test]

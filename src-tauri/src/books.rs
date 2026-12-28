@@ -253,17 +253,7 @@ pub async fn book_import(app: AppHandle, request: ipc::Request<'_>) -> Result<Bo
 }
 
 fn percent_decode(text: &str) -> String {
-    let mut out = Vec::new();
-    let mut bytes = text.bytes();
-    while let Some(b) = bytes.next() {
-        if b == b'%' {
-            let hex: String = bytes.by_ref().take(2).map(char::from).collect();
-            out.push(u8::from_str_radix(&hex, 16).unwrap_or(b'%'));
-        } else {
-            out.push(b);
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
+    book_parse::percent_decode(text)
 }
 
 #[tauri::command]

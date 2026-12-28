@@ -16,10 +16,12 @@ def create_app(engine):
     async def limit_upload(request: Request, call_next):
         from fastapi.responses import JSONResponse
 
+        if "origin" in request.headers:
+            return JSONResponse({"detail": "Browser requests are refused."}, 403)
         if request.method == "POST":
             size = request.headers.get("content-length", "")
-            if not size.isdigit() or len(size) > 8 or int(size) > 16 * 1024 * 1024:
-                return JSONResponse({"detail": "Provide Content-Length up to 16 MiB."}, 413)
+            if not size.isdigit() or len(size) > 8 or int(size) > 25 * 1024 * 1024:
+                return JSONResponse({"detail": "Provide Content-Length up to 25 MiB."}, 413)
         return await call_next(request)
 
     @app.post("/v1/audio/transcriptions")

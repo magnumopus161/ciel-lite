@@ -45,6 +45,15 @@ class Transcription(unittest.TestCase):
         self.engine.transcribe.side_effect = None
         self.assertEqual(self.post().status_code, 200)
 
+    def test_refuses_browser_origin(self):
+        response = self.client.post(
+            "/v1/audio/transcriptions",
+            headers={"Origin": "https://evil.example"},
+            files={"file": ("speech.wav", self.audio, "audio/wav")},
+            data={"model": "whisper-1", "response_format": "json"},
+        )
+        self.assertEqual(response.status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -209,7 +209,7 @@ dialog .actions { flex: none; padding-top: 12px; border-top: 1px solid var(--lin
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-#settings-error { margin: 0; color: #e5484d; }
+#settings-error { margin: 0; color: var(--danger); }
 #model-status { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 #model-list { width: 100%; padding: 9px 12px; border: 1px solid var(--field-line); border-radius: 12px; background: var(--sunken); color: var(--ink); font: inherit; }
 #settings-error:empty { display: none; }

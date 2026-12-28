@@ -30,6 +30,8 @@ let book = "";
 let chapter = 0;
 let selected: Selected | null = null;
 let asked = 0;
+let bookReq = 0;
+let chapterReq = 0;
 const history: [string, string][] = [];
 
 const read = $<HTMLButtonElement>("read");
@@ -109,7 +111,11 @@ async function listBooks() {
 }
 
 async function openBook(id: string) {
+  clearTimeout(saving);
+  const req = ++bookReq;
+  chapterReq++;
   const opened = await invoke<Opened>("book_open", { book: id });
+  if (req !== bookReq) return;
   pdfView.close();
   asked++;
   book = id;
@@ -118,15 +124,22 @@ async function openBook(id: string) {
   document.title = opened.title;
   chapters.replaceChildren(...opened.chapters.map((title, i) => new Option(title, String(i))));
   await showChapter(opened.chapter, opened.paragraph);
+  if (req !== bookReq) return;
   await listBooks();
-  if (book === id) await pdfView.open(id, () => { narration.stop(); choose(null); clearTimeout(saving); }, showProgress);
+  if (req === bookReq && book === id) {
+    await pdfView.open(id, () => { narration.stop(); choose(null); clearTimeout(saving); }, showProgress, report);
+  }
 }
 
 async function showChapter(n: number, paragraph = 0) {
   if (!book || n < 0 || n >= chapters.options.length) return;
+  clearTimeout(saving);
+  const myBook = book;
+  const req = ++chapterReq;
   narration.stop();
   if (window.speechSynthesis) voice.stop();
-  const text = await invoke<string>("book_chapter", { book, chapter: n });
+  const text = await invoke<string>("book_chapter", { book: myBook, chapter: n });
+  if (req !== chapterReq || book !== myBook || n >= chapters.options.length) return;
   chapter = n;
   chapters.value = String(n);
   choose(null);
@@ -165,8 +178,12 @@ let saving = 0;
 function savePosition() {
   if (!$("pdf-view").hidden) return;
   clearTimeout(saving);
+  const savedBook = book;
+  const savedChapter = chapter;
   saving = window.setTimeout(() => {
-    if (book) void invoke("book_position", { book, chapter, paragraph: onScreen().from }).catch(report);
+    if (savedBook && savedBook === book && savedChapter === chapter) {
+      void invoke("book_position", { book: savedBook, chapter: savedChapter, paragraph: onScreen().from }).catch(report);
+    }
   }, 400);
 }
 /** The line under the toolbar: how far down this chapter the reader is. */
@@ -368,19 +385,29 @@ aloud.onchange = () => {
 
 // ---- spoken question, through the speech-to-text set up for the chat ----
 
+const MAX_RECORDING_MS = 60_000;
 let held = false;
+let busy = false;
+let pressToken = 0;
+let limit = 0;
 let recorder: MediaRecorder | null = null;
 
 async function press() {
-  if (held) return;
+  if (held || busy) return;
   held = true;
+  busy = true;
+  const mine = ++pressToken;
   narration.stop();
   voice.stop();
   let release = () => {};
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     release = () => stream.getTracks().forEach((track) => track.stop());
-    if (!held) return release();
+    if (!held || mine !== pressToken) {
+      release();
+      busy = false;
+      return;
+    }
     const chunks: Blob[] = [];
     recorder = new MediaRecorder(stream);
     recorder.ondataavailable = (event) => chunks.push(event.data);
@@ -389,10 +416,12 @@ async function press() {
       void heard(new Blob(chunks));
     };
     recorder.start();
+    limit = window.setTimeout(letGo, MAX_RECORDING_MS);
     status.textContent = "Listening, release to ask";
   } catch (error) {
     release();
     held = false;
+    busy = false;
     report(`Cannot use the microphone: ${error}`);
   }
 }
@@ -411,13 +440,16 @@ async function heard(blob: Blob) {
   } catch (error) {
     report(`Could not recognize speech: ${error}`);
   } finally {
+    busy = false;
     void context.close();
   }
 }
 
 function letGo() {
   held = false;
+  clearTimeout(limit);
   if (recorder?.state === "recording") recorder.stop();
+  else busy = false;
   recorder = null;
 }
 

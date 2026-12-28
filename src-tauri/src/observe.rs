@@ -24,6 +24,9 @@ type Thumb = Vec<Option<u8>>;
 
 /// Averages 4x4 sample points per cell; `skip` is (left, top, right, bottom) in image pixels.
 fn thumbnail(width: u32, height: u32, skip: Option<(i64, i64, i64, i64)>, luma: impl Fn(u32, u32) -> u8) -> Thumb {
+    if width == 0 || height == 0 {
+        return Vec::new();
+    }
     let mut cells = Vec::with_capacity((COLUMNS * ROWS) as usize);
     for row in 0..ROWS {
         for column in 0..COLUMNS {
@@ -109,6 +112,9 @@ fn sample(window: &WebviewWindow) -> Result<Vec<Thumb>, String> {
         .iter()
         .map(|monitor| {
             let shot = monitor.capture_image().map_err(failed)?;
+            if shot.width() == 0 || shot.height() == 0 {
+                return Err("cannot capture the screen: empty frame".into());
+            }
             let left = i64::from(position.x) - i64::from(monitor.x().map_err(failed)?);
             let top = i64::from(position.y) - i64::from(monitor.y().map_err(failed)?);
             let own = (left, top, left + i64::from(size.width), top + i64::from(size.height));
@@ -180,6 +186,12 @@ mod tests {
     #[test]
     fn a_different_monitor_count_is_a_change() {
         assert_eq!(changed(&flat(0), &[flat(0), flat(0)].concat()), 1.0);
+    }
+
+    #[test]
+    fn zero_sized_frame_does_not_panic() {
+        assert!(thumbnail(0, 100, None, |_, _| 0).is_empty());
+        assert!(thumbnail(100, 0, None, |_, _| 0).is_empty());
     }
 
     #[test]

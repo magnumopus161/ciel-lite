@@ -119,9 +119,15 @@ function initProfile() {
     fields.disabled = save.disabled = locked;
   }
 
+  function disarm() {
+    delete remove.dataset.armed;
+    remove.textContent = "Delete profile";
+  }
+
   $("profile-open").addEventListener("click", async () => {
     const current = ++request;
     form.reset();
+    disarm();
     lock(true);
     status.textContent = "Loading…";
     dialog.showModal();
@@ -162,14 +168,15 @@ function initProfile() {
     void persist(false);
   });
   remove.addEventListener("click", () => {
-    if (remove.dataset.armed) return void persist(true);
+    if (remove.dataset.armed) {
+      disarm();
+      return void persist(true);
+    }
     remove.dataset.armed = "true";
     remove.textContent = "Press again to delete profile";
   });
-  remove.addEventListener("blur", () => {
-    delete remove.dataset.armed;
-    remove.textContent = "Delete profile";
-  });
+  remove.addEventListener("blur", disarm);
+  dialog.addEventListener("close", disarm);
   dialog.addEventListener("cancel", event => {
     if (cancel.disabled) event.preventDefault();
   });

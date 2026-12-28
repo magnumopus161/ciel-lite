@@ -61,8 +61,31 @@ fn get_config(app: AppHandle) -> Result<serde_json::Value, String> {
     Ok(view)
 }
 
+pub(crate) fn validate_base_url(raw: &str, allow_empty: bool) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return if allow_empty {
+            Ok(String::new())
+        } else {
+            Err("Enter a valid API address.".into())
+        };
+    }
+    let url = reqwest::Url::parse(trimmed).map_err(|_| "Enter a valid API address.")?;
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("Use an HTTP or HTTPS base address without credentials, query or fragment.".into());
+    }
+    Ok(trimmed.to_string())
+}
+
 #[tauri::command]
 fn set_config(app: AppHandle, mut config: Config, clear: Vec<String>) -> Result<(), String> {
+    config.base_url = validate_base_url(&config.base_url, false)?;
+    config.model = config.model.trim().to_string();
     let old = stored_config(&app)?;
     let clear = clear.iter().any(|name| name == "api_key");
     config.api_key = secret::update(&config.api_key, &old.api_key, clear, &old.base_url, &config.base_url)?;
@@ -90,6 +113,7 @@ async fn chat(
     automatic: bool,
     planner: Option<bool>,
     gate: State<'_, tools::Gate>,
+    capture_guard: State<'_, screen::CaptureGuard>,
     on_tool: Channel<tools::Request>,
     on_token: Channel<String>,
     stopper: State<'_, stop::Stopper>,
@@ -107,13 +131,13 @@ async fn chat(
     };
     let mut images = if see_screen {
         // Keep our own window out of the capture.
-        window.set_content_protected(true).map_err(|e| e.to_string())?;
+        let _lease = capture_guard.acquire(&window)?;
         let shots = tauri::async_runtime::spawn_blocking(|| {
             std::thread::sleep(std::time::Duration::from_millis(60));
             screen::capture_all()
         })
         .await;
-        window.set_content_protected(false).map_err(|e| e.to_string())?;
+        drop(_lease);
         shots.map_err(|e| e.to_string())??
     } else {
         Vec::new()
@@ -188,6 +212,7 @@ fn main() {
         .manage(book_ask::Asking::default())
         .on_window_event(books::window_event)
         .manage(tools::Gate::default())
+        .manage(screen::CaptureGuard::default())
         .manage(stop::Stopper::default())
         .manage(mcp::Mcp::default())
         .manage(memory::State::default())
@@ -275,19 +300,24 @@ mod tests {
         let huge = format!("data:image/jpeg;base64,{}", "A".repeat(2_000_000));
         assert!(super::camera_still(huge).is_err());
     }
+
+    #[test]
+    fn validate_base_url_trims_and_rejects_bad_urls() {
+        assert_eq!(super::validate_base_url("  http://127.0.0.1:8080/v1  ", false).unwrap(), "http://127.0.0.1:8080/v1");
+        assert_eq!(super::validate_base_url("   ", true).unwrap(), "");
+        for bad in ["", "ftp://example.com/v1", "https://u:p@example.com/v1", "https://example.com/v1?x=1", "https://example.com/v1#f"] {
+            assert!(super::validate_base_url(bad, false).is_err(), "should reject {bad:?}");
+        }
+    }
 }
 
 /// Probe the draft settings without saving them or sending conversation content.
 #[tauri::command]
 async fn list_models(app: AppHandle, base_url: String, api_key: String, clear: bool) -> Result<Vec<String>, String> {
-    let mut url = reqwest::Url::parse(base_url.trim()).map_err(|_| "Enter a valid API address.")?;
-    if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty()
-        || url.password().is_some() || url.query().is_some() || url.fragment().is_some()
-    {
-        return Err("Use an HTTP or HTTPS base address without credentials, query or fragment.".into());
-    }
+    let base_url = validate_base_url(&base_url, false)?;
+    let mut url = reqwest::Url::parse(&base_url).map_err(|_| "Enter a valid API address.")?;
     let old = stored_config(&app)?;
-    let key = if api_key.trim().is_empty() && !clear && old.base_url.trim_end_matches('/') == base_url.trim().trim_end_matches('/') {
+    let key = if api_key.trim().is_empty() && !clear && old.base_url.trim().trim_end_matches('/') == base_url.trim_end_matches('/') {
         secret::reveal(&old.api_key)?
     } else {
         api_key.trim().to_owned()

@@ -20,4 +20,4 @@ button.small { min-height: 28px; padding: 0 12px; font-size: 12px; }
 header button.icon { width: 26px; }
 #status { min-width: 0; }
 /* These sheets scroll as a whole, so their buttons stay pinned to the bottom edge. */
-#persona .actions, #mcp .actions { position: sticky; bottom: -20px; margin-bottom: -20px; padding-bottom: 20px; background: var(--surface); }
+#persona .actions, #mcp .actions, #profile .actions { position: sticky; bottom: -20px; margin-bottom: -20px; padding-bottom: 20px; background: var(--surface); }

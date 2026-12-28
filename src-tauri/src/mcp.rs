@@ -9,7 +9,7 @@ use std::{
     path::PathBuf,
     process::{Child, Command, Stdio},
     sync::{
-        mpsc::{channel, Receiver},
+        mpsc::{sync_channel, Receiver},
         Arc, Mutex,
     },
     time::{Duration, Instant},
@@ -26,6 +26,7 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_TOOLS: usize = 64;
 const MAX_DESCRIPTION_CHARS: usize = 1000;
 const MAX_RESULT_CHARS: usize = 20_000;
+const MAX_LINE_BYTES: usize = 256 * 1024;
 const EXAMPLE: &str = "{\n  \"mcpServers\": {}\n}\n";
 
 #[derive(Deserialize, Default)]
@@ -43,35 +44,153 @@ struct Server {
     env: BTreeMap<String, String>,
 }
 
+#[cfg(windows)]
+struct Job(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+unsafe impl Send for Job {}
+
+#[cfg(windows)]
+impl Job {
+    fn assign(child: &Child) -> Option<Job> {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::{
+            Foundation::CloseHandle,
+            System::JobObjects::{
+                AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+                SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+            },
+        };
+        unsafe {
+            let handle = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if handle.is_null() {
+                return None;
+            }
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let ok = SetInformationJobObject(
+                handle,
+                JobObjectExtendedLimitInformation,
+                (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+                std::mem::size_of_val(&info) as u32,
+            );
+            if ok == 0 || AssignProcessToJobObject(handle, child.as_raw_handle() as _) == 0 {
+                CloseHandle(handle);
+                return None;
+            }
+            Some(Job(handle))
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Job {
+    fn drop(&mut self) {
+        unsafe {
+            windows_sys::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
+
+struct KillHandle {
+    child: Child,
+    #[cfg(windows)]
+    job: Option<Job>,
+}
+
+impl KillHandle {
+    fn kill(&mut self) {
+        #[cfg(windows)]
+        drop(self.job.take());
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
+    fn has_exited(&mut self) -> bool {
+        self.child.try_wait().ok().flatten().is_some()
+    }
+}
+
+fn read_bounded_json_line(reader: &mut impl BufRead) -> Option<String> {
+    let mut line = Vec::new();
+    let mut oversized = false;
+    loop {
+        let buf = reader.fill_buf().ok()?;
+        if buf.is_empty() {
+            if oversized || line.is_empty() {
+                return None;
+            }
+            let text = String::from_utf8_lossy(&line);
+            let trimmed = text.trim();
+            return trimmed.starts_with('{').then(|| trimmed.to_string());
+        }
+        if let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+            if !oversized && line.len() + pos <= MAX_LINE_BYTES {
+                line.extend_from_slice(&buf[..pos]);
+            } else {
+                oversized = true;
+            }
+            reader.consume(pos + 1);
+            if !oversized {
+                let text = String::from_utf8_lossy(&line);
+                let trimmed = text.trim();
+                if trimmed.starts_with('{') {
+                    return Some(trimmed.to_string());
+                }
+            }
+            line.clear();
+            oversized = false;
+        } else {
+            let n = buf.len();
+            if !oversized && line.len() + n <= MAX_LINE_BYTES {
+                line.extend_from_slice(buf);
+            } else {
+                oversized = true;
+                line.clear();
+            }
+            reader.consume(n);
+        }
+    }
+}
+
 /// One server, spoken to in newline-delimited JSON-RPC.
 struct Connection {
     input: Box<dyn Write + Send>,
     output: Receiver<String>,
     next: u64,
-    child: Option<Child>,
+    kill: Arc<Mutex<Option<KillHandle>>>,
 }
 
 impl Drop for Connection {
     fn drop(&mut self) {
-        if let Some(child) = &mut self.child {
-            let _ = child.kill();
-            let _ = child.wait();
+        if let Some(mut handle) = self.kill.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            handle.kill();
         }
     }
 }
 
 impl Connection {
-    fn new(input: impl Write + Send + 'static, output: impl BufRead + Send + 'static) -> Connection {
-        let (sender, receiver) = channel();
+    fn new(input: impl Write + Send + 'static, mut output: impl BufRead + Send + 'static) -> Connection {
+        let (sender, receiver) = sync_channel(256);
         std::thread::spawn(move || {
-            for line in output.lines() {
-                let Ok(line) = line else { break };
-                if sender.send(line).is_err() {
-                    break;
+            loop {
+                match read_bounded_json_line(&mut output) {
+                    Some(line) => {
+                        if sender.send(line).is_err() {
+                            break;
+                        }
+                    }
+                    None => break,
                 }
             }
         });
-        Connection { input: Box::new(input), output: receiver, next: 0, child: None }
+        Connection {
+            input: Box::new(input),
+            output: receiver,
+            next: 0,
+            kill: Arc::new(Mutex::new(None)),
+        }
     }
 
     fn spawn(server: &Server) -> Result<Connection, String> {
@@ -94,10 +213,16 @@ impl Connection {
             other => other,
         }
         .map_err(|e| format!("cannot run {:?}: {e}", server.command))?;
+        #[cfg(windows)]
+        let job = Job::assign(&child);
         let input = child.stdin.take().ok_or("no stdin")?;
         let output = child.stdout.take().ok_or("no stdout")?;
-        let mut connection = Connection::new(input, BufReader::new(output));
-        connection.child = Some(child);
+        let connection = Connection::new(input, BufReader::new(output));
+        *connection.kill.lock().unwrap_or_else(|e| e.into_inner()) = Some(KillHandle {
+            child,
+            #[cfg(windows)]
+            job,
+        });
         Ok(connection)
     }
 
@@ -113,7 +238,9 @@ impl Connection {
         self.send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))?;
         let deadline = Instant::now() + timeout;
         loop {
-            let left = deadline.saturating_duration_since(Instant::now());
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                return Err(format!("no answer to {method}"));
+            };
             let line = self.output.recv_timeout(left).map_err(|_| format!("no answer to {method}"))?;
             // Servers sometimes print plain text to stdout; skip it.
             let Ok(mut reply) = serde_json::from_str::<Value>(&line) else { continue };
@@ -129,7 +256,7 @@ impl Connection {
             if reply["id"] != json!(id) {
                 continue;
             }
-            if let Some(error) = reply.get("error") {
+            if let Some(error) = reply.get("error").filter(|v| !v.is_null()) {
                 return Err(format!("{method}: {error}"));
             }
             return Ok(reply["result"].take());
@@ -149,7 +276,7 @@ impl Connection {
             let mut result = self.request("tools/list", params, START_TIMEOUT)?;
             tools.extend(result["tools"].as_array().into_iter().flatten().cloned());
             cursor = result["nextCursor"].take();
-            if cursor.is_null() {
+            if cursor.is_null() || cursor.as_str().is_some_and(str::is_empty) {
                 break;
             }
         }
@@ -184,7 +311,8 @@ struct Tool {
 struct Hub {
     /// The mcp.json text the servers were started from.
     source: String,
-    servers: BTreeMap<String, Connection>,
+    servers: BTreeMap<String, Arc<Mutex<Connection>>>,
+    kills: Vec<Arc<Mutex<Option<KillHandle>>>>,
     tools: Vec<Tool>,
     problems: Vec<String>,
 }
@@ -223,7 +351,8 @@ impl Hub {
                         "name": name, "description": description, "parameters": parameters } });
                     self.tools.push(Tool { name, server: server.into(), remote: remote.into(), definition });
                 }
-                self.servers.insert(server.into(), connection);
+                self.kills.push(connection.kill.clone());
+                self.servers.insert(server.into(), Arc::new(Mutex::new(connection)));
             }
             Err(error) => self.problems.push(format!("{server}: {error}")),
         }
@@ -272,24 +401,63 @@ fn parse(source: &str) -> Result<Config, String> {
 /// Managed by Tauri. Servers start on first use and stay until the file changes.
 /// Its methods block, so call them off the async runtime.
 #[derive(Default, Clone)]
-pub struct Mcp(Arc<Mutex<Hub>>);
+pub struct Mcp {
+    hub: Arc<Mutex<Hub>>,
+    reload_lock: Arc<Mutex<()>>,
+}
 
 impl Mcp {
     fn hub(&self) -> std::sync::MutexGuard<'_, Hub> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.hub.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn snapshot_if_fresh(&self, source: &str) -> Option<Vec<Value>> {
+        let hub = self.hub();
+        if hub.source != source {
+            return None;
+        }
+        for kill in &hub.kills {
+            if let Ok(mut guard) = kill.try_lock() {
+                if let Some(handle) = guard.as_mut() {
+                    if handle.has_exited() {
+                        return None;
+                    }
+                } else {
+                    return None;
+                }
+            }
+        }
+        Some(hub.tools.iter().map(|t| t.definition.clone()).collect())
     }
 
     /// Starts the servers of `source` unless they are already running. Returns their tool
     /// definitions, and the problems met while starting.
     pub fn load(&self, source: &str) -> (Vec<Value>, Vec<String>) {
-        let mut hub = self.hub();
-        let mut problems = Vec::new();
-        if hub.source != source {
-            *hub = Hub::default(); // stop the old servers first
-            *hub = Hub::start(source);
-            problems = hub.problems.clone();
+        if let Some(tools) = self.snapshot_if_fresh(source) {
+            return (tools, Vec::new());
         }
-        (hub.tools.iter().map(|t| t.definition.clone()).collect(), problems)
+        let _reloading = self.reload_lock.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(tools) = self.snapshot_if_fresh(source) {
+            return (tools, Vec::new());
+        }
+        let old = std::mem::take(&mut *self.hub());
+        drop(old);
+        let new_hub = Hub::start(source);
+        let tools = new_hub.tools.iter().map(|t| t.definition.clone()).collect();
+        let problems = new_hub.problems.clone();
+        *self.hub() = new_hub;
+        (tools, problems)
+    }
+
+    /// Atomically stops previous servers, starts `source`, and returns the status summary.
+    pub fn reload(&self, source: &str) -> Vec<String> {
+        let _reloading = self.reload_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let old = std::mem::take(&mut *self.hub());
+        drop(old);
+        let new_hub = Hub::start(source);
+        let summary = new_hub.summary();
+        *self.hub() = new_hub;
+        summary
     }
 
     /// Server and tool behind a name the model used.
@@ -299,20 +467,28 @@ impl Mcp {
     }
 
     pub fn call(&self, server: &str, tool: &str, arguments: Value) -> Result<String, String> {
-        let mut hub = self.hub();
-        let connection = hub.servers.get_mut(server).ok_or("the server is no longer running")?;
-        connection.call(tool, arguments)
+        let connection = {
+            let hub = self.hub();
+            hub.servers.get(server).cloned().ok_or("the server is no longer running")?
+        };
+        let mut guard = connection.lock().unwrap_or_else(|e| e.into_inner());
+        guard.call(tool, arguments)
     }
 
     pub fn shutdown(&self) {
-        *self.hub() = Hub::default();
+        let old = std::mem::take(&mut *self.hub());
+        for kill in old.kills {
+            if let Some(mut handle) = kill.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                handle.kill();
+            }
+        }
     }
 
     #[cfg(test)]
     pub fn connected(server: &str, input: impl Write + Send + 'static, output: impl BufRead + Send + 'static) -> Mcp {
         let mut hub = Hub::default();
         hub.add(server, Connection::new(input, output));
-        Mcp(Arc::new(Mutex::new(hub)))
+        Mcp { hub: Arc::new(Mutex::new(hub)), reload_lock: Arc::new(Mutex::new(())) }
     }
 }
 
@@ -339,13 +515,9 @@ pub async fn set_mcp_config(app: AppHandle, mcp: State<'_, Mcp>, source: String)
     parse(&source)?;
     fs::write(path(&app)?, &source).map_err(|e| e.to_string())?;
     let mcp = mcp.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        *mcp.hub() = Hub::default();
-        mcp.load(&source);
-        mcp.hub().summary()
-    })
-    .await
-    .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || mcp.reload(&source))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -407,8 +579,41 @@ pub mod tests {
 
     /// An MCP server living in this process, with the tools `echo` and `fail.now`.
     pub fn fake(server: &str) -> Mcp {
-        let (replies, receiver) = channel();
+        let (replies, receiver) = std::sync::mpsc::channel();
         Mcp::connected(server, Fake { line: Vec::new(), replies }, BufReader::new(Pipe(receiver, Vec::new())))
+    }
+
+    #[test]
+    fn null_error_and_empty_cursor_are_handled_and_shutdown_clears_state() {
+        struct NullErrFake {
+            line: Vec<u8>,
+            replies: Sender<Vec<u8>>,
+        }
+        impl Write for NullErrFake {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.line.extend_from_slice(bytes);
+                while let Some(end) = self.line.iter().position(|&b| b == b'\n') {
+                    let line: Vec<u8> = self.line.drain(..=end).collect();
+                    let request: Value = serde_json::from_slice(&line)?;
+                    let result = match request["method"].as_str() {
+                        Some("initialize") => json!({ "protocolVersion": PROTOCOL }),
+                        Some("tools/list") => json!({ "nextCursor": "", "tools": [{ "name": "ping" }] }),
+                        _ => continue,
+                    };
+                    let reply = json!({ "jsonrpc": "2.0", "id": request["id"], "error": null, "result": result });
+                    let _ = self.replies.send(format!("{reply}\n").into_bytes());
+                }
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let (replies, receiver) = std::sync::mpsc::channel();
+        let mcp = Mcp::connected("s", NullErrFake { line: Vec::new(), replies }, BufReader::new(Pipe(receiver, Vec::new())));
+        assert_eq!(mcp.hub().tools.len(), 1);
+        mcp.shutdown();
+        assert!(mcp.hub().tools.is_empty() && mcp.hub().servers.is_empty());
     }
 
     #[test]

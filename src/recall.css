@@ -6,3 +6,4 @@
 #recall li { padding: 10px; margin-bottom: 8px; border-radius: 14px; background: var(--sunken); }
 #recall li button { color: var(--danger); margin-left: 6px; }
 #recall li p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; }
+#recall .actions { position: sticky; bottom: -20px; margin-bottom: -20px; padding-bottom: 20px; background: var(--surface); }

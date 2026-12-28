@@ -62,14 +62,18 @@ export function initPersona(onError: (message: string) => void, onChange: (activ
     draft = await invoke<Personas>("get_personas");
     onChange(current());
   };
-  $("persona-open").addEventListener("click", () => {
-    load().then(
-      () => {
-        show();
-        dialog.showModal();
-      },
-      (error) => onError(String(error)),
-    );
+  let openReq = 0;
+  $("persona-open").addEventListener("click", async () => {
+    if (dialog.open) return;
+    const req = ++openReq;
+    try {
+      await load();
+      if (req !== openReq || dialog.open) return;
+      show();
+      dialog.showModal();
+    } catch (error) {
+      onError(String(error));
+    }
   });
   $("persona-cancel").addEventListener("click", () => dialog.close());
   form.addEventListener("submit", async (event) => {

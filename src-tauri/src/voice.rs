@@ -148,6 +148,10 @@ pub fn get_voice_config(app: AppHandle) -> Result<Value, String> {
 
 #[tauri::command]
 pub fn set_voice_config(app: AppHandle, mut config: VoiceConfig, clear: Vec<String>) -> Result<(), String> {
+    config.tts_url = crate::validate_base_url(&config.tts_url, true)
+        .map_err(|e| format!("Speech address: {e}"))?;
+    config.stt_url = crate::validate_base_url(&config.stt_url, true)
+        .map_err(|e| format!("Transcription address: {e}"))?;
     let old = stored_voice_config(&app)?;
     let clear = |name: &str| clear.iter().any(|c| c == name);
     config.tts_key = secret::update(&config.tts_key, &old.tts_key, clear("tts_key"), &old.tts_url, &config.tts_url)
@@ -159,6 +163,7 @@ pub fn set_voice_config(app: AppHandle, mut config: VoiceConfig, clear: Vec<Stri
 
 fn client() -> Result<Client, String> {
     Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(120))
         .build()

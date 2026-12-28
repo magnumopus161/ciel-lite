@@ -155,13 +155,19 @@ pub fn set_desktop_events(state: State<Enabled>, enabled: bool) {
 
 fn watch(app: AppHandle, enabled: Enabled) {
     let mut watcher = Watcher::default();
-    let mut sessions = None;
+    let mut sessions: Option<MediaSessions> = None;
     loop {
         std::thread::sleep(TICK);
-        if !enabled.0.load(Ordering::Relaxed) {
-            // Forget what was seen while off, but keep the cooldown.
+        let visible = app
+            .get_webview_window("main")
+            .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
+        if !enabled.0.load(Ordering::Relaxed) || !visible {
+            // Forget what was seen while off or hidden, but keep the cooldown.
             watcher = Watcher { last: watcher.last, ..Default::default() };
             continue;
+        }
+        if sessions.as_ref().is_some_and(|s| s.GetSessions().is_err()) {
+            sessions = None;
         }
         if sessions.is_none() {
             sessions = media_sessions();

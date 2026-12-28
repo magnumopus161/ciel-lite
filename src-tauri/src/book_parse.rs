@@ -18,6 +18,8 @@ const MAX_CHAPTER_CHARS: usize = 40_000;
 /// Size of the parts a book without chapter headings is cut into.
 const PART_CHARS: usize = 12_000;
 const MAX_ENTRY_BYTES: u64 = 10_000_000;
+const MAX_EPUB_DECOMPRESSED_BYTES: usize = 60_000_000;
+const MAX_SPINE_ITEMS: usize = 2000;
 const MAX_BOOK_TEXT: usize = 40_000_000;
 
 pub struct Parsed {
@@ -281,22 +283,36 @@ fn xhtml(source: &str) -> (Option<String>, Vec<String>) {
     (title, paragraphs)
 }
 
+/// Decodes `%XX` sequences only when both following bytes are valid ASCII hex digits.
+pub(crate) fn percent_decode(text: &str) -> String {
+    let raw = text.as_bytes();
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        if raw[i] == b'%'
+            && i + 2 < raw.len()
+            && raw[i + 1].is_ascii_hexdigit()
+            && raw[i + 2].is_ascii_hexdigit()
+        {
+            let hex = std::str::from_utf8(&raw[i + 1..i + 3]).unwrap_or_default();
+            if let Ok(byte) = u8::from_str_radix(hex, 16) {
+                out.push(byte);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(raw[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// Resolves a manifest href against the OPF's folder.
 fn resolve(base: &str, href: &str) -> String {
     let href = href.split('#').next().unwrap_or_default();
-    let mut decoded = Vec::new();
-    let mut bytes = href.bytes();
-    while let Some(b) = bytes.next() {
-        if b == b'%' {
-            let hex: String = bytes.by_ref().take(2).map(char::from).collect();
-            decoded.push(u8::from_str_radix(&hex, 16).unwrap_or(b'%'));
-        } else {
-            decoded.push(b);
-        }
-    }
+    let href = percent_decode(href);
     let mut parts: Vec<&str> = base.split('/').collect();
     parts.pop();
-    let href = String::from_utf8_lossy(&decoded).into_owned();
     for part in href.split('/') {
         match part {
             ".." => {
@@ -312,10 +328,15 @@ fn resolve(base: &str, href: &str) -> String {
 fn epub(bytes: &[u8]) -> Result<Parsed, String> {
     let bad = |what: &str| format!("broken EPUB: {what}");
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| bad(&e.to_string()))?;
+    let mut decompressed = 0usize;
     let mut read = |name: &str| -> Result<String, String> {
         let file = zip.by_name(name).map_err(|e| bad(&format!("{name}: {e}")))?;
         let mut data = Vec::new();
         file.take(MAX_ENTRY_BYTES).read_to_end(&mut data).map_err(|e| bad(&e.to_string()))?;
+        decompressed = decompressed.saturating_add(data.len());
+        if decompressed > MAX_EPUB_DECOMPRESSED_BYTES {
+            return Err("the book is too large".into());
+        }
         decode(&data)
     };
     let opf_path = tokens(&read("META-INF/container.xml")?)
@@ -344,9 +365,17 @@ fn epub(bytes: &[u8]) -> Result<Parsed, String> {
             Token::Text(_) => {}
         }
     }
+    if spine.len() > MAX_SPINE_ITEMS {
+        return Err("the book has too many chapters".into());
+    }
     let (mut chapters, mut total) = (Vec::new(), 0);
+    let mut seen_paths = std::collections::HashSet::new();
     for href in spine.iter().filter_map(|id| manifest.get(id)) {
-        let (heading, mut paragraphs) = xhtml(&read(&resolve(&opf_path, href))?);
+        let path = resolve(&opf_path, href);
+        if !seen_paths.insert(path.clone()) {
+            continue;
+        }
+        let (heading, mut paragraphs) = xhtml(&read(&path)?);
         total += paragraphs.iter().map(String::len).sum::<usize>();
         if total > MAX_BOOK_TEXT {
             return Err("the book is too large".into());
@@ -444,5 +473,27 @@ mod tests {
         for junk in ["<", "<a b=\"", "&#xFFFFFFFF; &", "<!-- x", "</>"] {
             xhtml(junk);
         }
+    }
+
+    #[test]
+    fn percent_decode_preserves_literal_or_truncated_percents() {
+        assert_eq!(percent_decode("50%_guide.xhtml"), "50%_guide.xhtml");
+        assert_eq!(percent_decode("tail%a"), "tail%a");
+        assert_eq!(percent_decode("a%20b.xhtml"), "a b.xhtml");
+    }
+
+    #[test]
+    fn epub_deduplicates_repeated_spine_entries() {
+        let book = zipped(&[
+            ("META-INF/container.xml", r#"<container><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>"#),
+            (
+                "c.opf",
+                r#"<package><manifest><item id="a" href="a.xhtml"/></manifest>
+                   <spine><itemref idref="a"/><itemref idref="a"/></spine></package>"#,
+            ),
+            ("a.xhtml", "<html><body><p>Once</p></body></html>"),
+        ]);
+        let parsed = epub(&book).unwrap();
+        assert_eq!(parsed.chapters.len(), 1);
     }
 }

@@ -1,16 +1,19 @@
 /// One local read requested by the main window's opt-in session.
 #[tauri::command]
-pub async fn recall_read(window: tauri::Window) -> Result<String, String> {
+pub async fn recall_read(
+    window: tauri::WebviewWindow,
+    capture_guard: tauri::State<'_, crate::screen::CaptureGuard>,
+) -> Result<String, String> {
     if window.label() != "main" {
         return Err("Recall is available in the main window only.".into());
     }
-    window.set_content_protected(true).map_err(|e| e.to_string())?;
+    let _lease = capture_guard.acquire(&window)?;
     let result = tauri::async_runtime::spawn_blocking(|| {
         std::thread::sleep(std::time::Duration::from_millis(60));
         read_screens()
     })
     .await;
-    let _ = window.set_content_protected(false);
+    drop(_lease);
     result.map_err(|_| "Screen reader stopped.".to_string())?
 }
 

@@ -183,9 +183,14 @@ pub async fn execute(mut request: Request) -> Result<String, String> {
     // Dropping the chat future also revokes queued blocking work.
     let running = Arc::new(());
     request.running = Arc::downgrade(&running);
-    let result = tauri::async_runtime::spawn_blocking(move || native::run(request))
-        .await
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    std::thread::Builder::new()
+        .name("ciel-uia".into())
+        .spawn(move || {
+            let _ = tx.send(native::run(request));
+        })
         .map_err(|e| e.to_string())?;
+    let result = rx.await.map_err(|_| "UI automation thread stopped".to_string())?;
     drop(running);
     result
 }

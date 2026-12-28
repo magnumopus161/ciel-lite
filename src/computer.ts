@@ -134,6 +134,10 @@ export function setupComputer(tools: HTMLInputElement, deny: () => void) {
     try {
       const globalHotkey = await invoke<boolean>("computer_select", { target });
       if (current !== revision) return;
+      if (!tools.checked) {
+        void disable("Stopped because Tools was turned off.");
+        return;
+      }
       active = true;
       barText.textContent = formatActiveBar(target);
       bar.hidden = false;
@@ -154,7 +158,7 @@ export function setupComputer(tools: HTMLInputElement, deny: () => void) {
   stop.onclick = () => void disable("Stopped manually.");
   barStop.onclick = () => void disable("Stopped manually.");
   tools.addEventListener("change", () => {
-    if (!tools.checked && active) void disable("Stopped because Tools was turned off.");
+    if (!tools.checked && (active || busy)) void disable("Stopped because Tools was turned off.");
     sync();
   });
   window.addEventListener(

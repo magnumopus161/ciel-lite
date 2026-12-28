@@ -136,6 +136,15 @@ pub fn set_hearing(state: State<Enabled>, enabled: bool) {
     state.0.store(enabled, Ordering::Relaxed);
 }
 
+fn window_visible(app: &AppHandle) -> bool {
+    app.get_webview_window("main")
+        .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+}
+
+fn should_inject_silence(idle: bool, drained: bool, buffered_bytes: usize) -> bool {
+    idle && !drained && buffered_bytes < BLOCK * 2
+}
+
 /// Captures until switched off. Everything but our own process tree is heard.
 fn listen(app: &AppHandle, enabled: &Enabled, collector: &mut Collector) -> Result<(), String> {
     let failed = |e: wasapi::WasapiError| format!("cannot hear the computer's audio: {e}");
@@ -149,34 +158,85 @@ fn listen(app: &AppHandle, enabled: &Enabled, collector: &mut Collector) -> Resu
 
     let mut bytes = VecDeque::new();
     let mut segmenter = Segmenter::default();
-    while enabled.get() {
-        // Nothing playing means no events; that counts as silence.
-        let idle = event.wait_for_event(500).is_err();
-        while capture.get_next_packet_size().map_err(failed)?.unwrap_or(0) > 0 {
-            capture.read_from_device_to_deque(&mut bytes).map_err(failed)?;
-        }
-        if idle && bytes.is_empty() {
-            bytes.extend(std::iter::repeat_n(0u8, BLOCK * 2 * 5));
-        }
-        while bytes.len() >= BLOCK * 2 {
-            let raw: Vec<u8> = bytes.drain(..BLOCK * 2).collect();
-            let block: Vec<i16> = raw.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
-            if collector.resting(Instant::now()) {
-                segmenter = Segmenter::default();
-                continue;
+    let mut in_flight: Option<(
+        tokio::sync::oneshot::Receiver<Result<String, String>>,
+        tauri::async_runtime::JoinHandle<()>,
+    )> = None;
+    let poll_done = |in_flight: &mut Option<(
+        tokio::sync::oneshot::Receiver<Result<String, String>>,
+        tauri::async_runtime::JoinHandle<()>,
+    )>,
+                         collector: &mut Collector|
+     -> Result<(), String> {
+        let outcome = if let Some((rx, _)) = in_flight.as_mut() {
+            match rx.try_recv() {
+                Ok(res) => Some(Ok(res)),
+                Err(tokio::sync::oneshot::error::TryRecvError::Closed) => Some(Err(())),
+                Err(tokio::sync::oneshot::error::TryRecvError::Empty) => None,
             }
-            let Some(window) = segmenter.push(&block) else { continue };
-            let text = tauri::async_runtime::block_on(crate::voice::hear(app.clone(), wav(&window)))?;
-            collector.add(Instant::now(), &text);
+        } else {
+            None
+        };
+        if let Some(outcome) = outcome {
+            in_flight.take();
+            match outcome {
+                Ok(Ok(text)) => {
+                    if enabled.get() && window_visible(app) {
+                        collector.add(Instant::now(), &text);
+                    }
+                }
+                Ok(Err(err)) => return Err(err),
+                Err(()) => {}
+            }
         }
         if let Some(text) = collector.take(Instant::now()) {
-            if enabled.get() {
+            if enabled.get() && window_visible(app) {
                 let _ = app.emit("heard", text);
             }
         }
+        Ok(())
+    };
+    let result = (|| {
+        while enabled.get() && window_visible(app) {
+            poll_done(&mut in_flight, collector)?;
+            // Nothing playing means no events; that counts as silence.
+            let idle = event.wait_for_event(500).is_err();
+            let mut drained = false;
+            while capture.get_next_packet_size().map_err(failed)?.unwrap_or(0) > 0 {
+                capture.read_from_device_to_deque(&mut bytes).map_err(failed)?;
+                drained = true;
+            }
+            if should_inject_silence(idle, drained, bytes.len()) {
+                bytes.extend(std::iter::repeat_n(0u8, BLOCK * 2 * 5));
+            }
+            while bytes.len() >= BLOCK * 2 {
+                if !enabled.get() || !window_visible(app) {
+                    break;
+                }
+                let raw: Vec<u8> = bytes.drain(..BLOCK * 2).collect();
+                let block: Vec<i16> = raw.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+                if collector.resting(Instant::now()) || in_flight.is_some() {
+                    segmenter = Segmenter::default();
+                    continue;
+                }
+                let Some(window) = segmenter.push(&block) else { continue };
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let app_handle = app.clone();
+                let audio = wav(&window);
+                let handle = tauri::async_runtime::spawn(async move {
+                    let _ = tx.send(crate::voice::hear(app_handle, audio).await);
+                });
+                in_flight = Some((rx, handle));
+            }
+            poll_done(&mut in_flight, collector)?;
+        }
+        Ok(())
+    })();
+    if let Some((_, handle)) = in_flight.take() {
+        handle.abort();
     }
     let _ = client.stop_stream();
-    Ok(())
+    result
 }
 
 pub fn start(app: &mut App) {
@@ -189,14 +249,14 @@ pub fn start(app: &mut App) {
         let mut collector = Collector::default();
         loop {
             std::thread::sleep(Duration::from_secs(1));
-            if !enabled.get() {
+            if !enabled.get() || !window_visible(&app) {
                 collector = Collector { resting_until: collector.resting_until, ..Default::default() };
                 continue;
             }
             if let Err(error) = listen(&app, &enabled, &mut collector) {
                 let _ = app.emit("hearing-error", error);
                 let retry = Instant::now() + RETRY;
-                while enabled.get() && Instant::now() < retry {
+                while enabled.get() && window_visible(&app) && Instant::now() < retry {
                     std::thread::sleep(Duration::from_secs(1));
                 }
             }
@@ -258,6 +318,15 @@ mod tests {
         assert_eq!((&out[..4], out.len()), (&b"RIFF"[..], 48));
         assert_eq!(u32::from_le_bytes(out[24..28].try_into().unwrap()), 16_000);
         assert_eq!(u32::from_le_bytes(out[40..44].try_into().unwrap()), 4);
+    }
+
+    #[test]
+    fn residual_partial_bytes_still_inject_silence() {
+        assert!(should_inject_silence(true, false, 0));
+        assert!(should_inject_silence(true, false, 1600));
+        assert!(!should_inject_silence(true, true, 1600));
+        assert!(!should_inject_silence(true, false, BLOCK * 2));
+        assert!(!should_inject_silence(false, false, 0));
     }
 
     /// Opens the real loopback stream; run by hand with `cargo test -- --ignored`.

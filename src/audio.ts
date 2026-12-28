@@ -65,9 +65,18 @@ export function wavStream() {
       const size = view.getUint32(at + 4, true);
       if (at + 8 + size > pending.length) return false;
       if (tag(at) === "fmt ") {
+        if (size < 16) return giveUp();
         const [code, count] = [view.getUint16(at + 8, true), view.getUint16(at + 10, true)];
         const rate = view.getUint32(at + 12, true);
-        if ((code !== 1 && code !== 0xfffe) || view.getUint16(at + 22, true) !== 16 || !count) return giveUp();
+        if (
+          (code !== 1 && code !== 0xfffe) ||
+          view.getUint16(at + 22, true) !== 16 ||
+          !count ||
+          rate < 3000 ||
+          rate > 768000
+        ) {
+          return giveUp();
+        }
         format = { rate, count };
       }
       at += 8 + size + (size % 2);

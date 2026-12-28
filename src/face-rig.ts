@@ -310,6 +310,7 @@ export async function faceRig(data: ArrayBuffer) {
     throw new Error("Could not create 2D canvas context for rig.");
   }
   ctx.drawImage(base, 0, 0, manifest.width, manifest.height);
+  if (frontHair) ctx.drawImage(frontHair.bitmap, frontHair.x, frontHair.y);
 
   const avgEyeY = (manifest.eyes[0].y + manifest.eyes[1].y) / 2;
   const faceY = clamp(1 - avgEyeY / manifest.height, 0.1, 0.95);
@@ -494,6 +495,10 @@ export async function faceRig(data: ArrayBuffer) {
 
     const sx = base.width / manifest.width;
     const sy = base.height / manifest.height;
+    ctx!.save();
+    ctx!.beginPath();
+    ctx!.rect(fx, fy, fw, fh);
+    ctx!.clip();
     ctx!.clearRect(fx, fy, fw, fh);
     ctx!.drawImage(base, fx * sx, fy * sy, fw * sx, fh * sy, fx, fy, fw, fh);
 
@@ -502,6 +507,7 @@ export async function faceRig(data: ArrayBuffer) {
 
     if (frontHair) ctx!.drawImage(frontHair.bitmap, frontHair.x, frontHair.y);
     drawMouth(mouth, feel);
+    ctx!.restore();
     return true;
   }
 

@@ -26,8 +26,14 @@ fn dpapi(input: &[u8], protect: bool) -> Option<Vec<u8>> {
         if ok == 0 {
             return None;
         }
-        let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
-        LocalFree(output.pbData.cast());
+        let bytes = if output.cbData == 0 || output.pbData.is_null() {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec()
+        };
+        if !output.pbData.is_null() {
+            LocalFree(output.pbData.cast());
+        }
         Some(bytes)
     }
 }

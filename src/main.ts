@@ -96,7 +96,9 @@ function interrupt() {
   if (send.disabled) void invoke("stop_chat");
 }
 stopButton.addEventListener("click", interrupt);
-document.addEventListener("keydown", (event) => event.key === "Escape" && interrupt());
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !document.querySelector("dialog[open]")) interrupt();
+});
 
 $("chat").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -106,7 +108,7 @@ $("chat").addEventListener("submit", (event) => {
   void sendMessage(text);
 });
 
-initHandsFree({
+const handsFree = initHandsFree({
   answering: () => send.disabled || voice.speaking(),
   interrupt,
   async submit(text, live) {
@@ -150,7 +152,13 @@ async function nudge(prompt: string, label: string, seeScreen: boolean, keep: ()
   }
 }
 
-const free = () => !send.disabled && !input.value && !voice.speaking() && !document.querySelector("dialog[open]");
+const free = () =>
+  !send.disabled &&
+  !input.value &&
+  !voice.speaking() &&
+  !voice.recording() &&
+  !handsFree.busy() &&
+  !document.querySelector("dialog[open]");
 
 const proactive = initProactive({
   free,
@@ -231,6 +239,7 @@ async function restoreHistory() {
     addLine("error", String(error));
   } finally {
     send.disabled = false;
+    if (historyStale) void restoreHistory();
   }
 }
 initPersona(
@@ -300,18 +309,29 @@ testModels.onclick = async () => {
   }
 };
 
+let settingsOpenReq = 0;
 $("settings-open").addEventListener("click", async () => {
-  const { api_key_set, ...config } = await invoke<Omit<Config, "api_key"> & { api_key_set: boolean }>("get_config");
-  for (const [name, value] of Object.entries(config)) {
-    (settings.elements.namedItem(name) as HTMLInputElement).value = value;
+  if (dialog.open) return;
+  const req = ++settingsOpenReq;
+  try {
+    const [{ api_key_set, ...config }] = await Promise.all([
+      invoke<Omit<Config, "api_key"> & { api_key_set: boolean }>("get_config"),
+      voice.loadForm(),
+    ]);
+    if (req !== settingsOpenReq || dialog.open) return;
+    for (const [name, value] of Object.entries(config)) {
+      (settings.elements.namedItem(name) as HTMLInputElement).value = value;
+    }
+    showKey(settings, "api_key", api_key_set);
+    address.defaultValue = address.value;
+    modelId.defaultValue = modelId.value;
+    resetProbe();
+    $("settings-error").textContent = "";
+    tabs.first();
+    dialog.showModal();
+  } catch (error) {
+    addLine("error", String(error));
   }
-  showKey(settings, "api_key", api_key_set);
-  address.defaultValue = address.value;
-  modelId.defaultValue = modelId.value;
-  resetProbe();
-  $("settings-error").textContent = "";
-  tabs.first();
-  dialog.showModal();
 });
 $("settings-cancel").addEventListener("click", () => dialog.close());
 settings.addEventListener("submit", async (event) => {

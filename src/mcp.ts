@@ -11,9 +11,14 @@ export function initMcp(onError: (message: string) => void) {
   const note = $("mcp-note");
 
   void listen<string>("mcp-error", (event) => onError(`MCP: ${event.payload}`));
+  let openReq = 0;
   $("mcp-open").addEventListener("click", async () => {
+    if (dialog.open) return;
+    const req = ++openReq;
     try {
-      source.value = await invoke<string>("get_mcp_config");
+      const text = await invoke<string>("get_mcp_config");
+      if (req !== openReq || dialog.open) return;
+      source.value = text;
       note.textContent = "";
       dialog.showModal();
     } catch (error) {

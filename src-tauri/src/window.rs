@@ -176,6 +176,11 @@ struct Driver {
 
 impl Driver {
     fn tick(&mut self) -> Option<()> {
+        if !self.window.is_visible().unwrap_or(false) || self.window.is_minimized().unwrap_or(false) {
+            self.was_down = false;
+            self.press = None;
+            return None;
+        }
         let cursor = self.window.cursor_position().ok()?;
         let position = self.window.outer_position().ok()?;
         let scale = self.window.scale_factor().ok()?;
